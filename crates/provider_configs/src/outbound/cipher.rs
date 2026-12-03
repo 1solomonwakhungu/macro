@@ -55,22 +55,32 @@ const LOCAL_KEY_HKDF_SALT: &[u8] = b"macro:provider-config-local-v2";
 /// HKDF info label for deriving the 256-bit local encryption key.
 const LOCAL_KEY_HKDF_INFO: &[u8] = b"aes-256-gcm-key";
 
-/// Internal serialized wire representation of [`ProviderSecrets`].
-#[derive(Serialize, Deserialize)]
-struct SerializedSecrets {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+/// Borrowed serialization view of [`ProviderSecrets`] avoiding intermediate
+/// unzeroized `String` allocations during encryption.
+#[derive(Serialize)]
+struct BorrowedSecrets<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    api_key: Option<&'a str>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    secret_env_vars: BTreeMap<&'a str, &'a str>,
+}
+
+/// Owned deserialization view of [`ProviderSecrets`].
+#[derive(Deserialize)]
+struct DeserializedSecrets {
+    #[serde(default)]
     api_key: Option<String>,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(default)]
     secret_env_vars: BTreeMap<String, String>,
 }
 
 fn serialize_secrets(secrets: &ProviderSecrets) -> Result<Zeroizing<Vec<u8>>, ProviderConfigError> {
-    let payload = SerializedSecrets {
-        api_key: secrets.api_key.as_deref().cloned(),
+    let payload = BorrowedSecrets {
+        api_key: secrets.api_key.as_ref().map(|k| k.as_str()),
         secret_env_vars: secrets
             .secret_env_vars
             .iter()
-            .map(|(k, v)| (k.clone(), v.as_str().to_owned()))
+            .map(|(k, v)| (k.as_str(), v.as_str()))
             .collect(),
     };
     let bytes = serde_json::to_vec(&payload).map_err(|_| ProviderConfigError::Cipher)?;
@@ -78,7 +88,7 @@ fn serialize_secrets(secrets: &ProviderSecrets) -> Result<Zeroizing<Vec<u8>>, Pr
 }
 
 fn deserialize_secrets(bytes: &[u8]) -> Result<ProviderSecrets, ProviderConfigError> {
-    let payload: SerializedSecrets =
+    let payload: DeserializedSecrets =
         serde_json::from_slice(bytes).map_err(|_| ProviderConfigError::Cipher)?;
     Ok(ProviderSecrets {
         api_key: payload.api_key.map(Zeroizing::new),
@@ -311,8 +321,9 @@ impl ProviderSecretCipher for LocalProviderSecretCipher {
 
 /// Cipher supporting both AWS KMS (v1) and local AES-256-GCM (v2).
 ///
-/// Encrypts using local AES-256-GCM when configured, otherwise AWS KMS;
-/// decrypts by dispatching on [`EncryptedProviderSecrets::encryption_version`].
+/// Encrypts using AWS KMS whenever configured and falls back to local
+/// AES-256-GCM only when KMS is absent; decrypts both versions by dispatching
+/// on [`EncryptedProviderSecrets::encryption_version`].
 #[derive(Clone)]
 pub struct HybridProviderSecretCipher<K> {
     kms: Option<KmsProviderSecretCipher<K>>,
@@ -338,11 +349,11 @@ impl<K: KmsCiphertexts + 'static> ProviderSecretCipher for HybridProviderSecretC
         instance_id: Uuid,
         secrets: &ProviderSecrets,
     ) -> Result<EncryptedProviderSecrets, ProviderConfigError> {
-        if let Some(local) = &self.local {
-            return local.encrypt(user_id, instance_id, secrets).await;
-        }
         if let Some(kms) = &self.kms {
             return kms.encrypt(user_id, instance_id, secrets).await;
+        }
+        if let Some(local) = &self.local {
+            return local.encrypt(user_id, instance_id, secrets).await;
         }
         Err(ProviderConfigError::Cipher)
     }

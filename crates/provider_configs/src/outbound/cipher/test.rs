@@ -173,7 +173,21 @@ async fn hybrid_cipher_decrypts_both_kms_v1_and_local_v2() {
         .await
         .unwrap();
 
-    let hybrid = HybridProviderSecretCipher::new(Some(kms_cipher), Some(local_cipher));
+    let hybrid = HybridProviderSecretCipher::new(Some(kms_cipher), Some(local_cipher.clone()));
+    // When both KMS and local ciphers are configured, encrypt prefers KMS (v1).
+    let preferred = hybrid
+        .encrypt("macro|alice@example.com", instance_id, &secrets)
+        .await
+        .unwrap();
+    assert_eq!(preferred.encryption_version, ENCRYPTION_VERSION_KMS);
+    assert_eq!(
+        hybrid
+            .decrypt("macro|alice@example.com", instance_id, &preferred)
+            .await
+            .unwrap(),
+        secrets
+    );
+    // Still decrypts both existing KMS v1 and local v2 blobs by encryption_version.
     assert_eq!(
         hybrid
             .decrypt("macro|alice@example.com", instance_id, &v1_blob)
@@ -184,6 +198,21 @@ async fn hybrid_cipher_decrypts_both_kms_v1_and_local_v2() {
     assert_eq!(
         hybrid
             .decrypt("macro|alice@example.com", instance_id, &v2_blob)
+            .await
+            .unwrap(),
+        secrets
+    );
+
+    // When KMS is absent, hybrid encrypts with local AES-256-GCM (v2).
+    let local_only = HybridProviderSecretCipher::<FakeKms>::new(None, Some(local_cipher));
+    let local_enc = local_only
+        .encrypt("macro|alice@example.com", instance_id, &secrets)
+        .await
+        .unwrap();
+    assert_eq!(local_enc.encryption_version, ENCRYPTION_VERSION_LOCAL);
+    assert_eq!(
+        local_only
+            .decrypt("macro|alice@example.com", instance_id, &local_enc)
             .await
             .unwrap(),
         secrets

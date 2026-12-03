@@ -346,7 +346,8 @@ fn custom_provider_supports_all_four_wire_protocols_standalone() {
             provider: slug.to_owned(),
             protocol,
             base_url: base_url.to_owned(),
-            api_key: "sk-custom-secret-1234".to_owned(),
+            api_key: zeroize::Zeroizing::new("sk-custom-secret-1234".to_owned()),
+            allow_private_hosts: false,
         })
         .unwrap();
 
@@ -368,12 +369,24 @@ fn custom_provider_supports_all_four_wire_protocols_standalone() {
 
 #[test]
 fn custom_provider_allows_empty_api_key_and_overrides_builtin_slugs() {
-    // Local OpenAI-compatible server with no API key.
+    // Local OpenAI-compatible server with no API key requires explicit
+    // `allow_private_hosts = true`.
+    assert!(
+        ModelRouter::from_custom_provider(CustomProviderEndpoint {
+            provider: "ollama".to_owned(),
+            protocol: CustomProviderProtocol::OpenAiCompatible,
+            base_url: "http://127.0.0.1:11434/v1".to_owned(),
+            api_key: zeroize::Zeroizing::new(String::new()),
+            allow_private_hosts: false,
+        })
+        .is_err()
+    );
     let local_router = ModelRouter::from_custom_provider(CustomProviderEndpoint {
         provider: "ollama".to_owned(),
         protocol: CustomProviderProtocol::OpenAiCompatible,
         base_url: "http://127.0.0.1:11434/v1".to_owned(),
-        api_key: String::new(),
+        api_key: zeroize::Zeroizing::new(String::new()),
+        allow_private_hosts: true,
     })
     .unwrap();
     let routed = local_router.route("ollama/qwen2.5-coder:32b").unwrap();
@@ -387,14 +400,16 @@ fn custom_provider_allows_empty_api_key_and_overrides_builtin_slugs() {
             provider: "anthropic".to_owned(),
             protocol: CustomProviderProtocol::Anthropic,
             base_url: "https://custom-claude.example.com".to_owned(),
-            api_key: "sk-ant-custom".to_owned(),
+            api_key: zeroize::Zeroizing::new("sk-ant-custom".to_owned()),
+            allow_private_hosts: false,
         })
         .unwrap()
         .with_custom_provider(CustomProviderEndpoint {
             provider: "google-custom".to_owned(),
             protocol: CustomProviderProtocol::Google,
             base_url: "https://custom-gemini.example.com".to_owned(),
-            api_key: "gk-custom".to_owned(),
+            api_key: zeroize::Zeroizing::new("gk-custom".to_owned()),
+            allow_private_hosts: false,
         })
         .unwrap();
 
@@ -416,7 +431,8 @@ fn custom_provider_endpoint_debug_redacts_api_key_and_agent_loop_validates_route
         provider: "gateway".to_owned(),
         protocol: CustomProviderProtocol::Anthropic,
         base_url: "https://gateway.example.com".to_owned(),
-        api_key: "sk-super-secret-do-not-log".to_owned(),
+        api_key: zeroize::Zeroizing::new("sk-super-secret-do-not-log".to_owned()),
+        allow_private_hosts: false,
     };
     let debug = format!("{endpoint:?}");
     assert!(!debug.contains("sk-super-secret-do-not-log"));
@@ -432,4 +448,105 @@ fn custom_provider_endpoint_debug_redacts_api_key_and_agent_loop_validates_route
         .with_model("different/claude-sonnet-4-5")
         .with_custom_provider(endpoint);
     assert!(wrong_model.is_err());
+
+    // Public probe for server-wide env router compiles and executes cleanly.
+    let _ = ModelRouter::has_shared_env_router();
+}
+
+#[test]
+fn custom_provider_blocks_ssrf_targets_and_url_smuggling_by_default() {
+    let blocked_urls = [
+        "http://127.0.0.1:8080/v1",
+        "http://169.254.169.254/latest/meta-data",
+        "http://10.0.0.1/v1",
+        "http://172.16.0.1/v1",
+        "http://192.168.1.1/v1",
+        "http://[::1]:8080/v1",
+        "http://[::ffff:127.0.0.1]/v1",
+        "http://[::127.0.0.1]/v1",
+        "http://[64:ff9b::127.0.0.1]/v1",
+        "http://[64:ff9b:1::127.0.0.1]/v1",
+        "http://[2002:7f00:0001::1]/v1",
+        "http://localhost:11434/v1",
+        "http://sub.localhost/v1",
+        "http://printer.local/v1",
+        "http://metadata.google.internal/computeMetadata/v1",
+        "https://user:pass@api.example.com/v1",
+        "https://api.example.com/v1?key=abc",
+        "https://api.example.com/v1#frag",
+    ];
+    for url in blocked_urls {
+        let err = ModelRouter::from_custom_provider(CustomProviderEndpoint {
+            provider: "custom".to_owned(),
+            protocol: CustomProviderProtocol::OpenAiCompatible,
+            base_url: url.to_owned(),
+            api_key: zeroize::Zeroizing::new("sk-test".to_owned()),
+            allow_private_hosts: false,
+        });
+        assert!(err.is_err(), "expected SSRF/URL rejection for {url}");
+    }
+}
+
+#[tokio::test]
+async fn custom_gemini_sends_api_key_in_header_not_query_string() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut buf = vec![0u8; 4096];
+        let n = socket.read(&mut buf).await.unwrap();
+        let raw_req = String::from_utf8_lossy(&buf[..n]).into_owned();
+        let body = r#"{"candidates":[{"content":{"parts":[{"text":"hi"}],"role":"model"},"finishReason":"STOP"}]}"#;
+        let resp = format!(
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        socket.write_all(resp.as_bytes()).await.unwrap();
+        raw_req
+    });
+
+    let router = ModelRouter::from_custom_provider(CustomProviderEndpoint {
+        provider: "my-gemini".to_owned(),
+        protocol: CustomProviderProtocol::Google,
+        base_url: format!("http://{addr}/v1beta"),
+        api_key: zeroize::Zeroizing::new("gk-secret-header-only".to_owned()),
+        allow_private_hosts: true,
+    })
+    .unwrap();
+
+    let recorder = ai_usage::NoOpUsageRecorder;
+    let user = macro_user_id::user_id::MacroUserIdStr::parse_from_str("macro|test@example.com")
+        .unwrap()
+        .to_owned();
+    let usage = ai_usage::UsageContext::new(ai_usage::AiFeature::Chat, user);
+    let _ = crate::complete_with_router(
+        "my-gemini/gemini-2.5-pro",
+        "Say hi",
+        "hello",
+        Some(&router),
+        &recorder,
+        usage,
+    )
+    .await;
+
+    let raw_req = server.await.unwrap();
+    let request_line = raw_req.lines().next().unwrap_or_default();
+    assert!(
+        !request_line.contains("key="),
+        "API key must not appear in request URL: {request_line}"
+    );
+    assert!(
+        !request_line.contains("gk-secret-header-only"),
+        "API key must not appear in request line: {request_line}"
+    );
+    let lower = raw_req.to_ascii_lowercase();
+    assert!(
+        lower.contains("x-goog-api-key: gk-secret-header-only"),
+        "expected x-goog-api-key header in request:\n{raw_req}"
+    );
 }

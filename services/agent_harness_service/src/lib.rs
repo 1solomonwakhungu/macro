@@ -685,13 +685,15 @@ pub async fn run() -> anyhow::Result<()> {
         )),
         local_provider_cipher,
     );
+    let provider_allow_private_hosts = config.provider_config_allow_private_hosts()?;
     let provider_configs_service: Arc<dyn provider_configs::domain::ProviderConfigService> =
         Arc::new(provider_configs::domain::ProviderConfigServiceImpl::new(
             provider_configs::outbound::PgProviderConfigRepo::new(pool.clone()),
             provider_secret_cipher,
-            provider_configs::outbound::HttpModelDiscovery::new(false).map_err(|error| {
-                anyhow::anyhow!("failed to initialize provider model discovery client: {error}")
-            })?,
+            provider_configs::outbound::HttpModelDiscovery::new(provider_allow_private_hosts)
+                .map_err(|error| {
+                    anyhow::anyhow!("failed to initialize provider model discovery client: {error}")
+                })?,
             provider_configs::outbound::CachedAcpRegistryClient::new().map_err(|error| {
                 anyhow::anyhow!("failed to initialize ACP registry client: {error}")
             })?,
@@ -699,6 +701,7 @@ pub async fn run() -> anyhow::Result<()> {
     let user_providers: Arc<dyn agent_inmem::domain::user_providers::UserProviderResolver> =
         Arc::new(model_providers::ProviderConfigUserResolver::new(
             Arc::clone(&provider_configs_service),
+            provider_allow_private_hosts,
         ));
 
     let cognition_runtime = agent_harness_service::cognition::build(

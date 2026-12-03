@@ -76,6 +76,10 @@ macro_env_var::maybe_env_vars!(
     /// Optional local secret used to decrypt user provider instance secrets
     /// encrypted with AES-256-GCM (self-hosted/local setups without AWS KMS).
     pub struct ProviderConfigEncryptionKey;
+    /// Opt-in flag (`true`/`false`, default `false`) allowing user-configured
+    /// custom provider routing and model discovery to target private/loopback
+    /// hosts (e.g. local Ollama or LAN gateways).
+    pub struct ProviderConfigAllowPrivateHosts;
 );
 
 impl std::fmt::Debug for MacrodTelemetrySigningKey {
@@ -155,6 +159,8 @@ pub struct Config {
     pub codex_oauth_kms_key_id: CodexOauthKmsKeyId,
     /// Optional local AES-256-GCM secret for decrypting user provider configs.
     pub provider_config_encryption_key: ProviderConfigEncryptionKey,
+    /// Whether user provider routing & model discovery may target private/loopback hosts.
+    pub provider_config_allow_private_hosts: ProviderConfigAllowPrivateHosts,
     /// Comma-separated Kafka bootstrap servers.
     pub kafka_brokers: KafkaBrokers,
     /// MacroDB connection string; `agent_sessions` lives here.
@@ -338,6 +344,31 @@ impl Config {
                         .map(str::to_owned)
                 })
             })
+    }
+
+    /// Whether user provider routing and model discovery may target private or
+    /// loopback hosts (defaults to `false`).
+    pub fn provider_config_allow_private_hosts(&self) -> anyhow::Result<bool> {
+        let process = ProviderConfigAllowPrivateHosts::new();
+        let raw = self
+            .provider_config_allow_private_hosts
+            .value()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .or_else(|| {
+                process
+                    .as_ref()
+                    .and_then(ProviderConfigAllowPrivateHosts::value)
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+            });
+        match raw {
+            None | Some("false") => Ok(false),
+            Some("true") => Ok(true),
+            Some(other) => anyhow::bail!(
+                "PROVIDER_CONFIG_ALLOW_PRIVATE_HOSTS must be true or false, not {other:?}"
+            ),
+        }
     }
 
     /// How long a session's command worker waits for its next command before

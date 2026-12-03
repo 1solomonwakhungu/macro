@@ -5,6 +5,7 @@
 //! `MacroAuthorizationExtractor<AuthorizationService, UserOnly>`. Responses
 //! never expose plaintext API keys or secret environment variable values.
 
+pub mod dto;
 #[cfg(test)]
 mod test;
 
@@ -18,13 +19,13 @@ use axum::{
     routing::{get, patch, post},
 };
 use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationState, UserOnly};
-use provider_configs::domain::{
-    AcpRegistryCatalogResponse, CreateProviderInstance, DiscoverModelsInput,
-    DiscoveredModelsResponse, ListProvidersResponse, ProviderConfigError, ProviderConfigService,
-    ProviderInstanceView, UpdateProviderInstance,
-};
+use provider_configs::domain::{ProviderConfigError, ProviderConfigService};
 use uuid::Uuid;
 
+use self::dto::{
+    AcpRegistryCatalogResponse, CreateProviderInstance, DiscoverModelsInput,
+    DiscoveredModelsResponse, ListProvidersResponse, ProviderInstanceView, UpdateProviderInstance,
+};
 use crate::api::context::{ApiContext, AuthorizationService};
 
 type Caller = MacroAuthorizationExtractor<AuthorizationService, UserOnly>;
@@ -114,7 +115,7 @@ pub async fn list_providers(
     let response = providers
         .list_for_user(&caller.authorization.macro_user_id)
         .await?;
-    Ok(Json(response))
+    Ok(Json(response.into()))
 }
 
 /// Create a new AI provider instance owned by the authenticated user.
@@ -142,9 +143,9 @@ pub async fn create_provider(
     Json(input): Json<CreateProviderInstance>,
 ) -> Result<(StatusCode, Json<ProviderInstanceView>), ProviderApiError> {
     let created = providers
-        .create(&caller.authorization.macro_user_id, input)
+        .create(&caller.authorization.macro_user_id, input.into())
         .await?;
-    Ok((StatusCode::CREATED, Json(created)))
+    Ok((StatusCode::CREATED, Json(created.into())))
 }
 
 /// Update an existing AI provider instance owned by the authenticated user.
@@ -176,9 +177,9 @@ pub async fn update_provider(
     Json(input): Json<UpdateProviderInstance>,
 ) -> Result<Json<ProviderInstanceView>, ProviderApiError> {
     let updated = providers
-        .update(&caller.authorization.macro_user_id, id, input)
+        .update(&caller.authorization.macro_user_id, id, input.into())
         .await?;
-    Ok(Json(updated))
+    Ok(Json(updated.into()))
 }
 
 /// Delete an owned AI provider instance.
@@ -230,7 +231,7 @@ pub async fn discover_models_for_instance(
     let discovered = providers
         .discover_models_for_instance(&caller.authorization.macro_user_id, id)
         .await?;
-    Ok(Json(discovered))
+    Ok(Json(discovered.into()))
 }
 
 /// Discover models from an unsaved custom URL, protocol, and optional API key
@@ -254,8 +255,8 @@ pub async fn discover_models_unsaved(
     _caller: Caller,
     Json(input): Json<DiscoverModelsInput>,
 ) -> Result<Json<DiscoveredModelsResponse>, ProviderApiError> {
-    let discovered = providers.discover_models_unsaved(input).await?;
-    Ok(Json(discovered))
+    let discovered = providers.discover_models_unsaved(input.into()).await?;
+    Ok(Json(discovered.into()))
 }
 
 /// Return the cached ACP Registry agent catalog (with built-in snapshot
@@ -274,5 +275,5 @@ pub async fn list_acp_registry(
     State(providers): State<Arc<dyn ProviderConfigService>>,
     _caller: Caller,
 ) -> Json<AcpRegistryCatalogResponse> {
-    Json(providers.acp_registry_catalog().await)
+    Json(providers.acp_registry_catalog().await.into())
 }

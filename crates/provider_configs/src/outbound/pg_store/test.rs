@@ -123,6 +123,22 @@ async fn pg_store_crud_duplicate_slug_default_switch_and_user_isolation(pool: Pg
         .unwrap();
     assert_eq!(default_row.view.id, second.view.id);
 
+    // Updating a missing or unowned row with is_default_for_workspace_ai = true
+    // must return Ok(None) and roll back without clearing Alice's existing default.
+    let mut missing_default = sample_record(alice, "ghost-default", true);
+    missing_default.view.id = Uuid::now_v7();
+    assert!(repo.update(&missing_default).await.unwrap().is_none());
+    let mut unowned_default = bob_row.clone();
+    unowned_default.user_id = alice.to_owned();
+    unowned_default.view.is_default_for_workspace_ai = true;
+    assert!(repo.update(&unowned_default).await.unwrap().is_none());
+    let still_default = repo
+        .get_default_for_workspace_ai(alice)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(still_default.view.id, second.view.id);
+
     // Updating harness and disabling excludes it from list_enabled_by_user.
     let mut updated_record = second.clone();
     updated_record.view.harness = HarnessKind::Antigravity;

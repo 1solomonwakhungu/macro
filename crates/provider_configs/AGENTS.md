@@ -32,8 +32,10 @@ Per-user AI provider and harness configurations for Macro: built-in CLI harnesse
 ## Gotchas
 
 - Never expose plaintext secrets in `ProviderInstanceView`, logs, or `Debug` output; all secrets are zeroized on drop via `Zeroizing<String>`.
+- `RuntimeProviderConfig.env_vars` carries only explicit user `env_vars` + `secret_env_vars` (never duplicating `api_key`-derived protocol auth vars; `macrod` derives those at launch time).
+- `HybridProviderSecretCipher::encrypt` prefers AWS KMS (v1) whenever configured and falls back to local AES-256-GCM (v2) only when KMS is absent; decryption dispatches on `encryption_version`.
 - Custom provider instances default to `HarnessKind::ClaudeCode` when `harness` is omitted.
-- `HttpModelDiscovery` blocks private/loopback/link-local/metadata IPs unless `allow_private_hosts` is explicitly enabled.
+- `HttpModelDiscovery` blocks private/loopback/link-local/metadata/IPv4-compatible/NAT64/6to4 IPs and disables proxy env vars (`.no_proxy()`) unless `allow_private_hosts` is explicitly enabled.
 
 ## Related
 

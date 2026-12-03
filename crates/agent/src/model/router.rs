@@ -398,8 +398,8 @@ pub enum CustomProviderProtocol {
 
 /// User-configured custom provider endpoint for per-request model routing.
 ///
-/// Redacts `api_key` in `Debug` output so credentials never leak into logs or
-/// tracing spans.
+/// Redacts `api_key` in `Debug` output and zeroizes it on drop so credentials
+/// never leak into logs, tracing spans, or freed memory.
 #[derive(Clone, PartialEq, Eq)]
 pub struct CustomProviderEndpoint {
     /// Provider slug routed as `<provider>/<model-id>`.
@@ -409,7 +409,13 @@ pub struct CustomProviderEndpoint {
     /// Base URL of the provider endpoint.
     pub base_url: String,
     /// API key sent to the provider (may be empty for keyless local endpoints).
-    pub api_key: String,
+    pub api_key: zeroize::Zeroizing<String>,
+    /// Whether private, loopback, link-local, and internal hosts are allowed.
+    ///
+    /// Must remain `false` by default in hosted deployments to prevent SSRF;
+    /// set `true` only when the deployment explicitly enables
+    /// `PROVIDER_CONFIG_ALLOW_PRIVATE_HOSTS` (e.g. local Ollama / LAN gateways).
+    pub allow_private_hosts: bool,
 }
 
 impl std::fmt::Debug for CustomProviderEndpoint {
@@ -419,6 +425,7 @@ impl std::fmt::Debug for CustomProviderEndpoint {
             .field("protocol", &self.protocol)
             .field("base_url", &self.base_url)
             .field("api_key", &"[REDACTED]")
+            .field("allow_private_hosts", &self.allow_private_hosts)
             .finish()
     }
 }
@@ -583,6 +590,16 @@ impl ModelRouter {
         let router = Self::try_from_env()?;
         Ok(ROUTER.get_or_init(|| router))
     }
+
+    /// Returns `true` when the process has server-wide built-in provider API
+    /// keys configured and can serve Macro's default `ModelRouter`.
+    ///
+    /// Downstream runtimes use this to decide whether to fall back to a user's
+    /// default workspace AI provider when no server-wide keys are provisioned.
+    #[must_use]
+    pub fn has_shared_env_router() -> bool {
+        Self::shared().is_ok()
+    }
 }
 
 impl<H: HttpClientExt + Clone + 'static> ModelRouter<H> {
@@ -673,7 +690,10 @@ impl ModelRouter<MeteredHttpClient> {
     /// four supported wire protocols (`Anthropic`, `OpenAiCompatible`,
     /// `OpenAiResponses`, or `Google`).
     ///
-    /// Models served by this provider are routed as `<provider>/<model-id>`.
+    /// Enforces SSRF validation (literal IP/hostname check, DNS-pinning
+    /// resolver, no redirects, and `.no_proxy()`) unless
+    /// `endpoint.allow_private_hosts` is `true`. Models served by this provider
+    /// are routed as `<provider>/<model-id>`.
     pub fn with_custom_provider(
         self,
         endpoint: CustomProviderEndpoint,
@@ -686,25 +706,18 @@ impl ModelRouter<MeteredHttpClient> {
             return Err(AgentError::MalformedModel(provider));
         }
 
-        let base_url = endpoint.base_url.trim().trim_end_matches('/').to_owned();
-        if base_url.is_empty()
-            || (!base_url.starts_with("http://") && !base_url.starts_with("https://"))
-        {
-            return Err(AgentError::Other(anyhow::anyhow!(
-                "custom provider `{provider}` requires an http:// or https:// base_url"
-            )));
-        }
-
-        let http = ReqwestClient::builder()
-            .retry(reqwest::retry::never())
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .map_err(|error| rig_core::http_client::Error::Instance(Box::new(error)))?;
+        let base_url = super::custom_http::validate_custom_base_url(
+            &provider,
+            &endpoint.base_url,
+            endpoint.allow_private_hosts,
+        )?;
+        let http =
+            super::custom_http::build_custom_provider_http_client(endpoint.allow_private_hosts)?;
 
         match endpoint.protocol {
             CustomProviderProtocol::Anthropic => {
                 let client = anthropic::Client::builder()
-                    .api_key(&endpoint.api_key)
+                    .api_key(endpoint.api_key.as_str())
                     .base_url(&base_url)
                     .http_client(AnthropicPromptLayout::new(
                         MeteredHttpClient::new(http, provider.clone(), WireProtocol::Anthropic)
@@ -718,7 +731,7 @@ impl ModelRouter<MeteredHttpClient> {
                     .strip_suffix("/chat/completions")
                     .unwrap_or(&base_url);
                 let client = openai::CompletionsClient::builder()
-                    .api_key(&endpoint.api_key)
+                    .api_key(endpoint.api_key.as_str())
                     .base_url(normalized)
                     .http_client(
                         MeteredHttpClient::new(
@@ -734,7 +747,7 @@ impl ModelRouter<MeteredHttpClient> {
             CustomProviderProtocol::OpenAiResponses => {
                 let normalized = base_url.strip_suffix("/responses").unwrap_or(&base_url);
                 let client = openai::Client::builder()
-                    .api_key(&endpoint.api_key)
+                    .api_key(endpoint.api_key.as_str())
                     .base_url(normalized)
                     .http_client(
                         MeteredHttpClient::new(http, provider.clone(), WireProtocol::Responses)
@@ -745,12 +758,29 @@ impl ModelRouter<MeteredHttpClient> {
             }
             CustomProviderProtocol::Google => {
                 let normalized = base_url.strip_suffix("/v1beta").unwrap_or(&base_url);
+                let key_header = if endpoint.api_key.is_empty() {
+                    None
+                } else {
+                    let mut value = rig_core::http_client::HeaderValue::from_str(
+                        endpoint.api_key.as_str(),
+                    )
+                    .map_err(|_| {
+                        AgentError::Other(anyhow::anyhow!(
+                            "custom provider `{provider}` API key contains invalid header characters"
+                        ))
+                    })?;
+                    value.set_sensitive(true);
+                    Some(value)
+                };
                 let client = gemini::Client::builder()
-                    .api_key(&endpoint.api_key)
+                    // Rig puts this literal in the URL; MeteredHttpClient strips
+                    // it and sends the real credential in `x-goog-api-key`.
+                    .api_key("header")
                     .base_url(normalized)
                     .http_client(
                         MeteredHttpClient::new(http, provider.clone(), WireProtocol::Gemini)
-                            .with_agent_api_key(),
+                            .with_agent_api_key()
+                            .with_custom_gemini_key(key_header),
                     )
                     .build()?;
                 Ok(self.with_custom_gemini_client(provider, client))

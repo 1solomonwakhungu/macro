@@ -27,12 +27,16 @@ pub fn to_custom_protocol(protocol: ApiProtocol) -> CustomProviderProtocol {
 
 /// Convert a decrypted workspace AI target into an `agent::CustomProviderEndpoint`.
 #[must_use]
-pub fn to_custom_endpoint(resolved: &ResolvedWorkspaceAiProvider) -> CustomProviderEndpoint {
+pub fn to_custom_endpoint(
+    resolved: &ResolvedWorkspaceAiProvider,
+    allow_private_hosts: bool,
+) -> CustomProviderEndpoint {
     CustomProviderEndpoint {
         provider: resolved.slug.clone(),
         protocol: to_custom_protocol(resolved.api_protocol),
         base_url: resolved.base_url.clone(),
-        api_key: resolved.api_key.as_str().to_owned(),
+        api_key: resolved.api_key.clone(),
+        allow_private_hosts,
     }
 }
 
@@ -40,13 +44,18 @@ pub fn to_custom_endpoint(resolved: &ResolvedWorkspaceAiProvider) -> CustomProvi
 #[derive(Clone)]
 pub struct ProviderConfigUserResolver {
     service: Arc<dyn ProviderConfigService>,
+    allow_private_hosts: bool,
 }
 
 impl ProviderConfigUserResolver {
-    /// Wrap a [`ProviderConfigService`].
+    /// Wrap a [`ProviderConfigService`] with the deployment's SSRF policy for
+    /// custom provider routing (`allow_private_hosts = false` by default).
     #[must_use]
-    pub fn new(service: Arc<dyn ProviderConfigService>) -> Self {
-        Self { service }
+    pub fn new(service: Arc<dyn ProviderConfigService>, allow_private_hosts: bool) -> Self {
+        Self {
+            service,
+            allow_private_hosts,
+        }
     }
 }
 
@@ -126,7 +135,7 @@ impl UserProviderResolver for ProviderConfigUserResolver {
         {
             Ok(Some(resolved)) => Some(ResolvedUserProvider {
                 model: resolved.routed_model.clone(),
-                endpoint: to_custom_endpoint(&resolved),
+                endpoint: to_custom_endpoint(&resolved, self.allow_private_hosts),
             }),
             Ok(None) => None,
             Err(error) => {
@@ -180,7 +189,7 @@ pub async fn resolve_for_cognition(
     }
     let allow_default_fallback = requested_model == agent_inmem::domain::models::AUTO_MODEL
         || !requested_model.contains('/')
-        || agent::ModelRouter::shared().is_err();
+        || !agent::ModelRouter::has_shared_env_router();
     if allow_default_fallback {
         return resolver
             .resolve_for_model(&owner, requested_model, true)

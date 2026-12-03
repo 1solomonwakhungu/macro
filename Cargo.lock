@@ -233,8 +233,10 @@ dependencies = [
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
+ "url",
  "utoipa",
  "workspace-hack",
+ "zeroize",
 ]
 
 [[package]]
@@ -17118,7 +17120,6 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
- "utoipa",
  "uuid",
  "wiremock",
  "workspace-hack",

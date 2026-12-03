@@ -485,7 +485,7 @@ impl TurnEngine for RigTurnEngine {
                     };
                     request.model = model;
                     if request.funding.agent_key().is_none() {
-                        let allow_default_fallback = agent::ModelRouter::shared().is_err();
+                        let allow_default_fallback = !agent::ModelRouter::has_shared_env_router();
                         user_providers
                             .resolve_for_model(
                                 &request.owner,

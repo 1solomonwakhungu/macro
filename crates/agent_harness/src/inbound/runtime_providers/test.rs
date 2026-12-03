@@ -263,8 +263,11 @@ async fn runtime_providers_syncs_only_harness_owners_enabled_providers_with_no_s
             api_protocol: Some(ApiProtocol::Anthropic),
             base_url: Some("https://proxy.example.com".to_owned()),
             api_key: Some("sk-alice-live-key".to_owned()),
-            env_vars: BTreeMap::new(),
-            secret_env_vars: BTreeMap::new(),
+            env_vars: BTreeMap::from([("CUSTOM_REGION".to_owned(), "us-east".to_owned())]),
+            secret_env_vars: BTreeMap::from([(
+                "EXTRA_PROXY_TOKEN".to_owned(),
+                "tok-alice-extra".to_owned(),
+            )]),
             acp_registry_id: None,
             custom_command: None,
             custom_args: Vec::new(),
@@ -388,14 +391,19 @@ async fn runtime_providers_syncs_only_harness_owners_enabled_providers_with_no_s
     assert_eq!(providers.len(), 1);
     assert_eq!(providers[0]["id"], "custom-claude");
     assert_eq!(providers[0]["apiKey"], "sk-alice-live-key");
+    assert_eq!(providers[0]["envVars"]["CUSTOM_REGION"], "us-east");
     assert_eq!(
-        providers[0]["envVars"]["ANTHROPIC_BASE_URL"],
-        "https://proxy.example.com"
+        providers[0]["envVars"]["EXTRA_PROXY_TOKEN"],
+        "tok-alice-extra"
     );
-    assert_eq!(
-        providers[0]["envVars"]["ANTHROPIC_AUTH_TOKEN"],
-        "sk-alice-live-key"
+    // Plaintext api_key must NOT be duplicated into protocol-derived envVars
+    // (macrod resolves protocol auth env vars from `apiKey` at launch time).
+    assert!(
+        providers[0]["envVars"]
+            .get("ANTHROPIC_AUTH_TOKEN")
+            .is_none()
     );
+    assert!(providers[0]["envVars"].get("ANTHROPIC_BASE_URL").is_none());
     // Guard wire compatibility with `coding_agent_worker::providers::ProviderSyncEntry`
     // (`#[serde(deny_unknown_fields)]`): no unexpected keys may leak into the payload.
     let keys: std::collections::BTreeSet<&str> = providers[0]

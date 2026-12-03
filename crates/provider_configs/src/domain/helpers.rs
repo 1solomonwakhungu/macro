@@ -262,7 +262,8 @@ pub fn validate_display_name(raw: &str) -> Result<String, ProviderConfigError> {
     Ok(trimmed.to_owned())
 }
 
-/// Validate an optional `http://` or `https://` base URL with a non-empty host.
+/// Validate an optional `http://` or `https://` base URL with a non-empty host
+/// and no embedded credentials, query string, or fragment.
 pub fn validate_base_url(raw: &str) -> Result<String, ProviderConfigError> {
     let trimmed = raw.trim();
     let parsed = url::Url::parse(trimmed).map_err(|_| {
@@ -276,6 +277,16 @@ pub fn validate_base_url(raw: &str) -> Result<String, ProviderConfigError> {
     if parsed.host_str().is_none_or(str::is_empty) {
         return Err(ProviderConfigError::InvalidBaseUrl(
             "URL must include a host",
+        ));
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err(ProviderConfigError::InvalidBaseUrl(
+            "URL must not contain userinfo credentials",
+        ));
+    }
+    if parsed.query().is_some() || parsed.fragment().is_some() {
+        return Err(ProviderConfigError::InvalidBaseUrl(
+            "URL must not contain a query string or fragment",
         ));
     }
     Ok(trimmed.to_owned())

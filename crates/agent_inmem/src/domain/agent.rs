@@ -387,7 +387,11 @@ impl AgentState {
     }
 
     async fn session_config_options(&self, access: SessionModels) -> Vec<SessionConfigOption> {
-        let user_models = self.user_providers.list_models(&self.owner).await;
+        let user_models = if access.agent_key().is_none() {
+            self.user_providers.list_models(&self.owner).await
+        } else {
+            Vec::new()
+        };
         let Some(session) = self.store.get(&self.session_id) else {
             return Vec::new();
         };
@@ -765,10 +769,11 @@ pub async fn serve(state: Arc<AgentState>, acp: AcpChannel) -> Result<(), AcpErr
                         .get(&state.session_id)
                         .map(|session| session.model.clone());
                     if let Some(model) = current_model
-                        && !state
-                            .user_providers
-                            .supports_model(&state.owner, &model)
-                            .await
+                        && (access.agent_key().is_some()
+                            || !state
+                                .user_providers
+                                .supports_model(&state.owner, &model)
+                                .await)
                     {
                         state.set_model(
                             access
@@ -802,10 +807,11 @@ pub async fn serve(state: Arc<AgentState>, acp: AcpChannel) -> Result<(), AcpErr
                         .get(&state.session_id)
                         .map(|session| session.model.clone());
                     if let Some(model) = current_model
-                        && !state
-                            .user_providers
-                            .supports_model(&state.owner, &model)
-                            .await
+                        && (access.agent_key().is_some()
+                            || !state
+                                .user_providers
+                                .supports_model(&state.owner, &model)
+                                .await)
                     {
                         state.set_model(
                             access
@@ -945,10 +951,11 @@ pub async fn serve(state: Arc<AgentState>, acp: AcpChannel) -> Result<(), AcpErr
                             // A composer opened before a model retired still names it.
                             let value = value.to_string();
                             let value = current_model(&value);
-                            let is_user_provider_model = state
-                                .user_providers
-                                .supports_model(&state.owner, value)
-                                .await;
+                            let is_user_provider_model = access.agent_key().is_none()
+                                && state
+                                    .user_providers
+                                    .supports_model(&state.owner, value)
+                                    .await;
                             if !is_user_provider_model {
                                 if !state.engine.supported_models().contains(&value) {
                                     return responder.respond_with_error(

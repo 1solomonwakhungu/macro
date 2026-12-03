@@ -22,6 +22,11 @@ fn ssrf_ip_classifier_blocks_private_loopback_metadata_and_allows_public_ips() {
         IpAddr::V6("fe80::1".parse().unwrap()),
         IpAddr::V6("::ffff:127.0.0.1".parse().unwrap()),
         IpAddr::V6("::ffff:169.254.169.254".parse().unwrap()),
+        IpAddr::V6("::127.0.0.1".parse().unwrap()),
+        IpAddr::V6("::169.254.169.254".parse().unwrap()),
+        IpAddr::V6("64:ff9b::127.0.0.1".parse().unwrap()),
+        IpAddr::V6("64:ff9b:1::127.0.0.1".parse().unwrap()),
+        IpAddr::V6("2002:7f00:0001::1".parse().unwrap()),
     ];
     for ip in blocked {
         assert!(is_disallowed_ip(ip), "{ip} must be blocked");
@@ -68,6 +73,8 @@ async fn ssrf_protection_blocks_loopback_and_metadata_targets_by_default() {
         "http://localhost:11434/v1",
         "http://[::1]:8080",
         "http://10.0.0.5/v1",
+        "http://printer.local/v1",
+        "http://metadata.google.internal/computeMetadata/v1",
     ] {
         let err = discovery
             .discover_models(url, ApiProtocol::OpenAiCompatible, None)

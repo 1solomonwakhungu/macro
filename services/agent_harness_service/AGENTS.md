@@ -39,7 +39,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `crates/provider_configs` into in-memory model discovery, session turns,
   and cognition chat/completions/database-query/rename routing; paired `macrod`
   provider sync mounts `GET /runtime/providers` under `/runtime`, with optional
-  local secret decryption via `PROVIDER_CONFIG_ENCRYPTION_KEY`).
+  local secret decryption via `PROVIDER_CONFIG_ENCRYPTION_KEY` and SSRF private
+  host opt-in via `PROVIDER_CONFIG_ALLOW_PRIVATE_HOSTS`).
 - The paid Macro Gemini 4 catalog is off by default. Its startup inputs are
   `ENABLE_GEMINI_4_MODELS` and `GOOGLE_GEMINI_FRONTIER_API_KEY`. Stage
   `agent-harness-service/dev` before considering `agent-harness-service/prd`.

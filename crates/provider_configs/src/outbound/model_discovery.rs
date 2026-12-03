@@ -118,6 +118,15 @@ fn is_disallowed_ipv6(ip: Ipv6Addr) -> bool {
         return is_disallowed_ipv4(mapped);
     }
     let segments = ip.segments();
+    let is_ipv4_compatible = segments[0..6] == [0, 0, 0, 0, 0, 0];
+    let is_nat64_well_known = segments[0] == 0x0064
+        && segments[1] == 0xff9b
+        && segments[2] == 0
+        && segments[3] == 0
+        && segments[4] == 0
+        && segments[5] == 0;
+    let is_nat64_local = segments[0] == 0x0064 && segments[1] == 0xff9b && segments[2] == 0x0001;
+    let is_6to4 = segments[0] == 0x2002;
     let is_unique_local = (segments[0] & 0xfe00) == 0xfc00;
     let is_link_local = (segments[0] & 0xffc0) == 0xfe80;
     let is_site_local = (segments[0] & 0xffc0) == 0xfec0;
@@ -126,6 +135,10 @@ fn is_disallowed_ipv6(ip: Ipv6Addr) -> bool {
     ip.is_loopback()
         || ip.is_unspecified()
         || ip.is_multicast()
+        || is_ipv4_compatible
+        || is_nat64_well_known
+        || is_nat64_local
+        || is_6to4
         || is_unique_local
         || is_link_local
         || is_site_local
@@ -248,11 +261,16 @@ fn check_literal_host(url: &Url, allow_private_hosts: bool) -> Result<(), Provid
             ))
         }
         Some(Host::Domain(domain))
-            if domain.eq_ignore_ascii_case("localhost")
-                || domain.to_ascii_lowercase().ends_with(".localhost") =>
+            if {
+                let lower = domain.trim_end_matches('.').to_ascii_lowercase();
+                lower == "localhost"
+                    || lower.ends_with(".localhost")
+                    || lower.ends_with(".local")
+                    || lower.ends_with(".internal")
+            } =>
         {
             Err(ProviderConfigError::DiscoveryBlocked(
-                "localhost targets are blocked",
+                "local or internal hostnames are blocked",
             ))
         }
         Some(_) => Ok(()),
@@ -288,17 +306,22 @@ impl HttpModelDiscovery {
     /// link-local, and cloud metadata addresses are blocked. Enable
     /// `allow_private_hosts = true` only for self-hosted LAN gateways or tests.
     pub fn new(allow_private_hosts: bool) -> Result<Self, ProviderConfigError> {
-        let client = reqwest::Client::builder()
+        let mut builder = reqwest::Client::builder()
             .connect_timeout(DISCOVERY_CONNECT_TIMEOUT)
             .timeout(DISCOVERY_REQUEST_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())
             .dns_resolver(Arc::new(SsrfSafeResolver {
                 allow_private_hosts,
-            }))
-            .build()
-            .map_err(|err| {
-                ProviderConfigError::Internal(rootcause::Report::new(err).into_dynamic())
-            })?;
+            }));
+        if !allow_private_hosts {
+            // Prevent ambient HTTP_PROXY/HTTPS_PROXY variables from bypassing
+            // SsrfSafeResolver and routing discovery traffic through a proxy
+            // into private/metadata networks.
+            builder = builder.no_proxy();
+        }
+        let client = builder.build().map_err(|err| {
+            ProviderConfigError::Internal(rootcause::Report::new(err).into_dynamic())
+        })?;
 
         Ok(Self {
             client,

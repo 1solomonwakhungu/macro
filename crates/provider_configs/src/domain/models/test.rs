@@ -95,6 +95,10 @@ fn validation_checks_slugs_display_names_urls_and_env_keys() {
     assert!(validate_base_url("http://127.0.0.1:11434/v1").is_ok());
     assert!(validate_base_url("ftp://example.com").is_err());
     assert!(validate_base_url("not-a-url").is_err());
+    assert!(validate_base_url("https://user:pass@api.example.com/v1").is_err());
+    assert!(validate_base_url("https://user@api.example.com/v1").is_err());
+    assert!(validate_base_url("https://api.example.com/v1?key=abc").is_err());
+    assert!(validate_base_url("https://api.example.com/v1#section").is_err());
 
     assert!(validate_env_var_key("ANTHROPIC_BASE_URL").is_ok());
     assert!(validate_env_var_key("BAD=KEY").is_err());
@@ -199,4 +203,63 @@ fn secrets_debug_and_hints_never_leak_plaintext() {
     assert!(!debug_output.contains("sk-live-super-secret-abcd"));
     assert!(!debug_output.contains("do-not-log-me"));
     assert!(debug_output.contains("MY_TOKEN"));
+}
+
+#[test]
+fn runtime_provider_config_does_not_duplicate_api_key_into_env_vars() {
+    let now = Utc::now();
+    let decrypted = DecryptedProviderInstance {
+        instance: ProviderInstanceView {
+            id: Uuid::now_v7(),
+            slug: "anthropic-proxy".to_owned(),
+            display_name: "Anthropic Proxy".to_owned(),
+            provider_kind: ProviderKind::CustomProvider,
+            harness: HarnessKind::ClaudeCode,
+            api_protocol: ApiProtocol::Anthropic,
+            base_url: Some("https://proxy.example.com".to_owned()),
+            has_api_key: true,
+            api_key_hint: Some("••••7890".to_owned()),
+            env_vars: BTreeMap::from([("CUSTOM_FLAG".to_owned(), "enabled".to_owned())]),
+            secret_env_keys: vec!["EXTRA_SECRET".to_owned()],
+            acp_registry_id: None,
+            custom_command: None,
+            custom_args: Vec::new(),
+            default_model_id: Some("claude-sonnet-4-5".to_owned()),
+            custom_models: Vec::new(),
+            enabled: true,
+            is_default_for_workspace_ai: true,
+            created_at: now,
+            updated_at: now,
+        },
+        secrets: ProviderSecrets {
+            api_key: Some(Zeroizing::new("sk-live-do-not-duplicate".to_owned())),
+            secret_env_vars: BTreeMap::from([(
+                "EXTRA_SECRET".to_owned(),
+                Zeroizing::new("secret-override".to_owned()),
+            )]),
+        },
+    };
+
+    let synced = RuntimeProviderConfig::from(&decrypted);
+    assert_eq!(synced.api_key.as_deref(), Some("sk-live-do-not-duplicate"));
+    assert!(!synced.clear_api_key);
+    assert_eq!(
+        synced.env_vars.get("CUSTOM_FLAG").map(String::as_str),
+        Some("enabled")
+    );
+    assert_eq!(
+        synced.env_vars.get("EXTRA_SECRET").map(String::as_str),
+        Some("secret-override")
+    );
+    // Plaintext api_key must NOT be duplicated into protocol env vars.
+    assert!(!synced.env_vars.contains_key("ANTHROPIC_AUTH_TOKEN"));
+    assert!(!synced.env_vars.contains_key("ANTHROPIC_API_KEY"));
+    assert!(!synced.env_vars.contains_key("OPENAI_API_KEY"));
+    assert!(!synced.env_vars.contains_key("GEMINI_API_KEY"));
+    assert!(
+        !synced
+            .env_vars
+            .values()
+            .any(|v| v.contains("sk-live-do-not-duplicate"))
+    );
 }

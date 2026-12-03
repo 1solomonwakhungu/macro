@@ -57,7 +57,7 @@ impl InMemoryModelProbe for InMemoryModels {
             .await
             .map_err(|error| ModelProbeError::Failed(error.to_string()))?;
         let user_models = self.user_providers.list_models(&owner).await;
-        let current = if agent::ModelRouter::shared().is_err() {
+        let current = if !agent::ModelRouter::has_shared_env_router() {
             user_models
                 .iter()
                 .find(|model| model.is_default)

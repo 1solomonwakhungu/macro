@@ -47,6 +47,10 @@ pub struct MeteredHttpClient<H = http_client::ReqwestClient> {
     macro_account: bool,
     /// The dedicated Gemini 4 credential and the models it may serve.
     gemini_4: Option<(HeaderValue, &'static [&'static str])>,
+    /// Custom Gemini provider credential sent via `x-goog-api-key` header
+    /// instead of Rig's `?key=` query string (`Some(None)` strips `?key=` for
+    /// keyless custom Gemini bridges).
+    custom_gemini_key: Option<Option<HeaderValue>>,
     /// Private signature replay for one Gemini turn. While set, Rig never
     /// sees provider signatures, unparsed events, or provider error bodies.
     gemini_replay: Option<GeminiReplaySession>,
@@ -97,6 +101,7 @@ impl<H> MeteredHttpClient<H> {
             protocol,
             macro_account: true,
             gemini_4: None,
+            custom_gemini_key: None,
             gemini_replay: None,
         }
     }
@@ -115,6 +120,13 @@ impl<H> MeteredHttpClient<H> {
         models: &'static [&'static str],
     ) -> Self {
         self.gemini_4 = Some((key, models));
+        self
+    }
+
+    /// Strip Rig's `?key=` query string on custom Gemini requests and send
+    /// `key` (when present) as a sensitive `x-goog-api-key` header instead.
+    pub(super) fn with_custom_gemini_key(mut self, key: Option<HeaderValue>) -> Self {
+        self.custom_gemini_key = Some(key);
         self
     }
 
@@ -157,6 +169,10 @@ impl<H> MeteredHttpClient<H> {
     ) -> http_client::Result<(Request<Bytes>, Option<Attempt>)> {
         if let Some((key, models)) = &self.gemini_4 {
             super::gemini::authorize_gemini_4_request(&mut request, key, models)
+                .ok_or_else(|| http_error(MeteringError::Unsupported))?;
+        }
+        if let Some(custom_key) = &self.custom_gemini_key {
+            super::gemini::authorize_custom_gemini_request(&mut request, custom_key.as_ref())
                 .ok_or_else(|| http_error(MeteringError::Unsupported))?;
         }
         let mut sent = serde_json::from_slice::<Value>(request.body()).ok();
@@ -375,7 +391,11 @@ impl<H: HttpClientExt + Clone + 'static> HttpClientExt for MeteredHttpClient<H> 
         }
         let client = self.clone();
         async move {
-            if activated || client.gemini_4.is_some() || client.private() {
+            if activated
+                || client.gemini_4.is_some()
+                || client.custom_gemini_key.is_some()
+                || client.private()
+            {
                 return Err(http_error(MeteringError::Unsupported));
             }
             let result = client.inner.send_multipart(request).await;

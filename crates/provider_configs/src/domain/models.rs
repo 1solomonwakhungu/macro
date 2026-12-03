@@ -9,7 +9,6 @@ use std::fmt;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
-use utoipa::ToSchema;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -90,7 +89,6 @@ pub enum ProviderConfigError {
     Eq,
     Serialize,
     Deserialize,
-    ToSchema,
     strum::Display,
     strum::EnumString,
     strum::AsRefStr,
@@ -139,7 +137,7 @@ pub enum ProviderKind {
 /// Defaults to [`HarnessKind::ClaudeCode`] whenever omitted. Accepts either a
 /// tagged object (`{ "kind": "claude-code" }`) or string shorthand
 /// (`"claude-code"`) on deserialization to match `macrod`'s wire format.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum HarnessKind {
     /// Claude Code CLI (`claude`). Default harness for custom providers.
@@ -296,7 +294,6 @@ impl<'de> Deserialize<'de> for HarnessKind {
     Eq,
     Serialize,
     Deserialize,
-    ToSchema,
     strum::Display,
     strum::EnumString,
     strum::AsRefStr,
@@ -367,7 +364,7 @@ impl ApiProtocol {
 }
 
 /// One model option configured on a provider instance.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderModelOption {
     /// Wire model identifier (e.g. `claude-sonnet-4-5`, `gpt-5.2`).
@@ -380,7 +377,7 @@ pub struct ProviderModelOption {
 /// Safe public view of a stored provider instance.
 ///
 /// Never contains plaintext API keys or secret environment variable values.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderInstanceView {
     /// Stable UUIDv7 identifier.
@@ -520,7 +517,7 @@ pub struct StoredProviderInstance {
 }
 
 /// Descriptor for one built-in CLI harness shipped alongside Macro.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BuiltInHarnessDescriptor {
     /// Harness identifier (e.g. `claude-code`, `antigravity`).
@@ -540,7 +537,7 @@ pub struct BuiltInHarnessDescriptor {
 }
 
 /// Response returned by `GET /providers`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListProvidersResponse {
     /// Static catalog of built-in CLI harnesses.
@@ -550,7 +547,7 @@ pub struct ListProvidersResponse {
 }
 
 /// Input payload to create a new provider instance.
-#[derive(Clone, Deserialize, ToSchema)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateProviderInstance {
     /// Optional slug; auto-generated from `display_name` when omitted.
@@ -623,7 +620,7 @@ impl fmt::Debug for CreateProviderInstance {
 }
 
 /// Partial update payload for `PATCH /providers/{id}`.
-#[derive(Clone, Default, Deserialize, ToSchema)]
+#[derive(Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateProviderInstance {
     /// Updated slug.
@@ -714,7 +711,7 @@ impl fmt::Debug for UpdateProviderInstance {
 }
 
 /// Request payload for `POST /providers/discover-models` (unsaved provider).
-#[derive(Clone, Deserialize, ToSchema)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscoverModelsInput {
     /// Endpoint base URL to probe.
@@ -737,7 +734,7 @@ impl fmt::Debug for DiscoverModelsInput {
 }
 
 /// One model discovered from a provider's `/models` endpoint.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscoveredModelOption {
     /// Model identifier returned by the upstream endpoint.
@@ -751,7 +748,7 @@ pub struct DiscoveredModelOption {
 }
 
 /// Response payload for model discovery endpoints.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscoveredModelsResponse {
     /// Concrete endpoint URL that answered the discovery probe.
@@ -763,7 +760,7 @@ pub struct DiscoveredModelsResponse {
 }
 
 /// One agent entry in the ACP Registry catalog.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpRegistryAgentSummary {
     /// Stable registry agent ID (e.g. `antigravity-acp`, `claude-acp`).
@@ -793,7 +790,7 @@ pub struct AcpRegistryAgentSummary {
 }
 
 /// Response returned by `GET /providers/acp-registry`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AcpRegistryCatalogResponse {
     /// Registry index version.
@@ -807,8 +804,11 @@ pub struct AcpRegistryCatalogResponse {
 ///
 /// Field names match `coding_agent_worker::providers::ProviderSyncEntry`
 /// (`#[serde(deny_unknown_fields)]`) exactly so `macrod` can deserialize the
-/// response directly while receiving pre-resolved harness environment variables.
-#[derive(Clone, PartialEq, Eq, Serialize, ToSchema)]
+/// response directly. Protocol-derived credentials (`ANTHROPIC_AUTH_TOKEN`,
+/// `OPENAI_API_KEY`, `GEMINI_API_KEY`, etc.) are intentionally NOT duplicated
+/// into `env_vars` — `macrod` resolves those from `api_key` and `base_url` at
+/// launch time so plaintext keys are not echoed in `macrod providers list`.
+#[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RuntimeProviderConfig {
     /// Provider slug (matches `macrod` `ProviderSyncEntry.id`).
@@ -829,8 +829,9 @@ pub struct RuntimeProviderConfig {
     /// backend provider has no stored key.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub clear_api_key: bool,
-    /// Fully resolved environment variables for launching the harness (protocol
-    /// defaults + non-secret overrides + decrypted secret overrides).
+    /// Explicit user-configured environment variable overrides (non-secret
+    /// `env_vars` merged with decrypted `secret_env_vars`, without duplicating
+    /// `api_key`-derived protocol variables).
     #[serde(default)]
     pub env_vars: BTreeMap<String, String>,
     /// Model IDs configured on this provider.
@@ -880,6 +881,10 @@ impl From<&DecryptedProviderInstance> for RuntimeProviderConfig {
             .api_key
             .as_ref()
             .map(|key| key.as_str().to_owned());
+        let mut env_vars = decrypted.instance.env_vars.clone();
+        for (key, value) in &decrypted.secrets.secret_env_vars {
+            env_vars.insert(key.clone(), value.as_str().to_owned());
+        }
         Self {
             id: decrypted.instance.slug.clone(),
             display_name: decrypted.instance.display_name.clone(),
@@ -888,7 +893,7 @@ impl From<&DecryptedProviderInstance> for RuntimeProviderConfig {
             base_url: decrypted.instance.base_url.clone(),
             clear_api_key: api_key.is_none(),
             api_key,
-            env_vars: resolve_harness_env(decrypted),
+            env_vars,
             models,
             default_model: decrypted.instance.default_model_id.clone(),
             enabled: decrypted.instance.enabled,
@@ -897,7 +902,7 @@ impl From<&DecryptedProviderInstance> for RuntimeProviderConfig {
 }
 
 /// Response returned by `GET /runtime/providers`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RuntimeProvidersResponse {
     /// Active default provider slug, if one is marked as default for workspace AI.

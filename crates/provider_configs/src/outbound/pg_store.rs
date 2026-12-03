@@ -646,8 +646,14 @@ impl ProviderConfigRepo for PgProviderConfigRepo {
         .await
         .map_err(|err| map_write_error(err, &record.view.slug))?;
 
+        let Some(row) = row else {
+            // Roll back any preceding default-clearing UPDATE when the target
+            // row does not exist or belongs to a different user.
+            return Ok(None);
+        };
+
         tx.commit().await.map_err(storage_err)?;
-        row.map(decode_row).transpose()
+        decode_row(row).map(Some)
     }
 
     async fn delete(&self, user_id: &str, id: Uuid) -> Result<bool, ProviderConfigError> {
