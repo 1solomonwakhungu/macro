@@ -7,8 +7,7 @@ import { parseRoutineTriggers } from '@app/features/routines/queries/routine-tri
 import { invalidateSchedules } from '@app/features/routines/queries/schedules';
 import { analytics } from '@app/lib/analytics';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
-import { useHasPaidAccess } from '@core/auth/license';
-import { defaultModelForPlan } from '@core/component/AI/constant';
+import { DEFAULT_MODEL } from '@core/component/AI/constant';
 import {
   enableRoutineSuggestions,
   enableSuggestions,
@@ -151,7 +150,6 @@ export function createAppRoutinesStep(): RoutinesStepSource {
   const enabled = useRoutineSuggestionsEnabled();
   const query = useQuery(() => routineSuggestionsQueryOptions(enabled()));
   const catalog = useRoutineCatalog();
-  const hasPaidAccess = useHasPaidAccess();
   const ensureTagSet = useEnsureTagSetMutation();
   const entryFor = (key: string) =>
     catalog().find((routine) => routine.key === key);
@@ -159,7 +157,7 @@ export function createAppRoutinesStep(): RoutinesStepSource {
   const catalogDraft = (suggestion: CatalogSuggestion) => {
     const entry = entryFor(suggestion.key);
     if (!entry) return undefined;
-    const model = defaultModelForPlan(hasPaidAccess());
+    const model = DEFAULT_MODEL;
     return {
       entry,
       draft: catalogSuggestionDraft(

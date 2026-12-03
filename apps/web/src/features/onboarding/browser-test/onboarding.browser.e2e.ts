@@ -9,7 +9,7 @@ import {
   openFixture,
 } from './fixture-page';
 
-test('a new user signs up, connects everything, and starts the trial', async ({
+test('a new user signs up, connects everything, and enters the workspace', async ({
   page,
 }) => {
   await openFixture(page, '/?view=signup', { viewer: null });
@@ -62,16 +62,10 @@ test('a new user signs up, connects everything, and starts the trial', async ({
     .toContainEqual({ action: 'invite_link_copied' });
   await page.getByRole('button', { name: 'Continue' }).click();
 
-  await expect(heading(page, 'Free Claude & GPT for 30 days.')).toBeVisible();
-  await expect(page.getByRole('textbox')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Start 30 day trial' }).click();
-
-  // Stripe returns on the success leg; the flow waits for the webhook's license.
   await expectLanded(page, 'Entered Macro at /home');
   const world = await fakeWorld(page);
   expect(world.viewer).toMatchObject({
     tutorialComplete: true,
-    licensed: true,
   });
   // The team the viewer created is their own.
   expect(world.teams).toEqual([{ name: 'Acme', ownerId: world.viewer?.id }]);
@@ -94,7 +88,6 @@ test('a deep link survives the inbox OAuth round-trip', async ({ page }) => {
   // A work domain must create its team; there is no Skip on this step.
   await page.getByRole('button', { name: 'Create team & invite 2' }).click();
   await page.getByRole('button', { name: 'Continue' }).click();
-  await page.getByRole('button', { name: 'Continue with Free' }).last().click();
 
   await expectLanded(page, 'Entered Macro at /channel/launch');
 });
@@ -102,7 +95,7 @@ test('a deep link survives the inbox OAuth round-trip', async ({ page }) => {
 test('an email link opens the dropped step and a new session keeps later progress', async ({
   page,
 }) => {
-  await openFixture(page, '/?view=flow&step=plan', {
+  await openFixture(page, '/?view=flow&step=team', {
     emailAccounts: [
       {
         address: 'ada@acme.com',
@@ -111,20 +104,17 @@ test('an email link opens the dropped step and a new session keeps later progres
       },
     ],
   });
-  await expect(heading(page, 'Free Claude & GPT for 30 days.')).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: 'Start 30 day trial' })
-  ).toBeVisible();
+  await expect(heading(page, 'Built for teams.')).toBeVisible();
   expect(await fakeEvents(page)).toContainEqual({
     event: 'onboarding_v4_started',
-    data: { signup_method: 'google', entry_step: 'plan' },
+    data: { signup_method: 'google', entry_step: 'team' },
   });
 
   await page.getByRole('button', { name: 'Back to previous step' }).click();
-  await expect(heading(page, 'Built for teams.')).toBeVisible();
+  await expect(heading(page, 'Connect your tools.')).toBeVisible();
   await page.evaluate(() => sessionStorage.clear());
   await page.goto('/?view=flow');
-  await expect(heading(page, 'Built for teams.')).toBeVisible();
+  await expect(heading(page, 'Connect your tools.')).toBeVisible();
 });
 
 test('a work-email link shows the inbox that is already connected', async ({
@@ -264,157 +254,9 @@ test('a new user without a team still creates a workspace', async ({
   await proofShot(page, 'new-user-welcome-desktop');
 });
 
-test('Free, Pro, Business, and Max appear below the unchanged trial offer', async ({
+test('an existing team member just confirms and enters the workspace', async ({
   page,
 }) => {
-  await openFixture(page, '/?view=flow&next=/md/notes');
-  await page.evaluate(() => {
-    localStorage.setItem(
-      'onboarding-flow-step',
-      JSON.stringify({ user: 'macro|ada@acme.com', step: 'plan' })
-    );
-  });
-  await page.reload();
-
-  await expect(heading(page, 'Free Claude & GPT for 30 days.')).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: 'Start 30 day trial' })
-  ).toBeInViewport();
-  const comparison = page.getByRole('table', {
-    name: 'Compare Free, Pro, Business, and Max plans',
-  });
-  await expect(comparison).not.toBeInViewport();
-  await page.getByRole('button', { name: 'See more' }).click();
-  await expect(comparison).toBeInViewport();
-  for (const name of ['Free', 'Pro', 'Business', 'Max']) {
-    await expect(
-      comparison.getByRole('columnheader', { name: new RegExp(`^${name}`) })
-    ).toBeVisible();
-  }
-  await expect(comparison).toContainText('10× usage');
-  await expect(comparison).not.toContainText('at cost');
-  await page.getByRole('button', { name: 'Continue with Pro' }).click();
-  await expect(
-    page.getByRole('button', { name: 'Start 30 day trial' })
-  ).toBeInViewport();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('button', { name: 'See more' }).click();
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth
-    )
-  ).toBe(true);
-  await page.getByRole('button', { name: 'Continue with Free' }).last().click();
-
-  await expectLanded(page, 'Entered Macro at /md/notes');
-  expect(await fakeEvents(page)).toContainEqual({
-    event: 'onboarding_v4_completed',
-    data: expect.objectContaining({ plan: 'free' }),
-  });
-});
-
-test('Max checkout returns with a licensed account and no trial', async ({
-  page,
-}) => {
-  await openFixture(page, '/?view=flow');
-  await page.evaluate(() => {
-    localStorage.setItem(
-      'onboarding-flow-step',
-      JSON.stringify({ user: 'macro|ada@acme.com', step: 'plan' })
-    );
-  });
-  await page.reload();
-  await page.getByRole('button', { name: 'Continue with Max' }).click();
-  await expect(
-    page.getByRole('dialog', { name: 'Choose billing cycle for Max' })
-  ).toBeVisible();
-  await expect(
-    page.getByRole('radio', { name: /Billed annually/ })
-  ).toBeChecked();
-  await page.getByRole('button', { name: 'Continue to checkout' }).click();
-  await expectLanded(page, 'Entered Macro at /home');
-  expect((await fakeWorld(page)).viewer).toMatchObject({
-    tutorialComplete: true,
-    licensed: true,
-  });
-  expect(await fakeEvents(page)).toContainEqual({
-    event: 'onboarding_v4_completed',
-    data: expect.objectContaining({ plan: 'max' }),
-  });
-});
-
-test('cancelling checkout returns to a retryable trial offer', async ({
-  page,
-}) => {
-  await openFixture(page, '/?view=flow', { checkoutOutcome: 'cancel' });
-  await page.evaluate(() => {
-    localStorage.setItem(
-      'onboarding-flow-step',
-      JSON.stringify({ user: 'macro|ada@acme.com', step: 'plan' })
-    );
-  });
-  await page.reload();
-  await page.getByRole('button', { name: 'Start 30 day trial' }).click();
-
-  await expect(page).toHaveURL(/subscriptionCancel=true/);
-  await expect(
-    page.getByRole('button', { name: 'Start 30 day trial' })
-  ).toBeEnabled();
-  expect((await fakeWorld(page)).viewer?.tutorialComplete).toBe(false);
-});
-
-test('an ineligible trial explains itself instead of charging', async ({
-  page,
-}) => {
-  const message =
-    'The 30-day trial is only available for your first Premium subscription';
-  await openFixture(page, '/?view=flow', { failures: { checkout: message } });
-  await page.evaluate(() => {
-    localStorage.setItem(
-      'onboarding-flow-step',
-      JSON.stringify({ user: 'macro|ada@acme.com', step: 'plan' })
-    );
-  });
-  await page.reload();
-  await page.getByRole('button', { name: 'Start 30 day trial' }).click();
-
-  await expect(page.getByRole('status', { name: 'Notifications' })).toHaveText(
-    'The 30-day trial is only available for your first Pro subscription'
-  );
-  await expect(
-    page.getByRole('button', { name: 'Start 30 day trial' })
-  ).toBeEnabled();
-  await expect(page).not.toHaveURL(/subscription/);
-});
-
-test('an invite’s free months replace the trial and keep its promotion', async ({
-  page,
-}) => {
-  await openFixture(page, '/?view=flow', {
-    inviteOffer: {
-      firstName: 'Ada',
-      freeMonths: 3,
-      linkId: 'link-1',
-      promoCode: 'ADA3',
-      redeemedAt: '2026-10-01T00:00:00Z',
-    },
-  });
-  await page.evaluate(() => {
-    localStorage.setItem(
-      'onboarding-flow-step',
-      JSON.stringify({ user: 'macro|ada@acme.com', step: 'plan' })
-    );
-  });
-  await page.reload();
-  await expect(
-    page.getByRole('button', { name: 'Start 30 day trial' })
-  ).toHaveCount(0);
-  await page.getByRole('button', { name: 'Claim your free months' }).click();
-  await expectLanded(page, 'Entered Macro at /home');
-  expect((await fakeWorld(page)).viewer?.licensed).toBe(true);
-});
-
-test('an existing team member just confirms and moves on', async ({ page }) => {
   await openFixture(page, '/?view=flow', {
     teams: [{ name: 'Acme', ownerId: 'macro|owner@example.com' }],
   });
@@ -427,7 +269,7 @@ test('an existing team member just confirms and moves on', async ({ page }) => {
   await page.reload();
   await expect(page.getByText("You're on Acme")).toBeVisible();
   await page.getByRole('button', { name: 'Continue' }).click();
-  await expect(heading(page, 'Free Claude & GPT for 30 days.')).toBeVisible();
+  await expectLanded(page, 'Entered Macro at /home');
 });
 
 test('a personal address refers friends instead of creating a team', async ({
@@ -448,7 +290,7 @@ test('a personal address refers friends instead of creating a team', async ({
   await page.getByRole('button', { name: 'Copy referral link' }).click();
   await page.getByLabel('Friend 1 email').fill('grace@example.com');
   await page.getByRole('button', { name: 'Send 1 invite' }).click();
-  await expect(heading(page, 'Free Claude & GPT for 30 days.')).toBeVisible();
+  await expectLanded(page, 'Entered Macro at /home');
   const world = await fakeWorld(page);
   expect(world.teams).toEqual([]);
   expect((await fakeEvents(page)).map((e) => e.data)).toEqual(
@@ -465,7 +307,6 @@ test('staff can bypass onboarding from any step', async ({ page }) => {
       id: 'macro|wolf@macro.com',
       email: 'wolf@macro.com',
       tutorialComplete: false,
-      licensed: false,
     },
   });
   await expect(heading(page, 'Create your workspace')).toBeVisible();
@@ -480,7 +321,6 @@ test('a finished user is sent straight into the app', async ({ page }) => {
       id: 'macro|ada@acme.com',
       email: 'ada@acme.com',
       tutorialComplete: true,
-      licensed: false,
     },
   });
   await expectLanded(page, 'Entered Macro at /md/doc');
@@ -566,7 +406,6 @@ for (const width of [1440, 390]) {
         'personal',
         'tools',
         'team',
-        'plan',
       ]) {
         await page.evaluate((step) => {
           localStorage.setItem(
@@ -866,78 +705,6 @@ test('enables a held tool without reconnecting', async ({ page }) => {
   ]);
 });
 
-for (const width of [1280, 390]) {
-  test(`returning customer buys Pro without a trial at ${width}px`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await openFixture(page, '/?view=flow', { trialEligible: false });
-    await page.evaluate(() => {
-      localStorage.setItem(
-        'onboarding-flow-step',
-        JSON.stringify({ user: 'macro|ada@acme.com', step: 'plan' })
-      );
-    });
-    await page.reload();
-    await expect(heading(page, 'Get more with Pro.')).toBeVisible();
-    await expect(page.getByText('Free Claude & GPT for 30 days.')).toHaveCount(
-      0
-    );
-    await expect(
-      page.getByRole('button', { name: 'Start 30 day trial' })
-    ).toHaveCount(0);
-    await expect(
-      page.getByText('30 days free, then', { exact: false })
-    ).toHaveCount(0);
-    await page.getByRole('button', { name: 'Get Pro', exact: true }).click();
-    await expectLanded(page, 'Entered Macro at /home');
-  });
-}
-
-test.describe('subscription recovery', () => {
-  test.use({ hasTouch: true });
-  for (const width of [1280, 390]) {
-    test(`existing subscription opens management without replacement at ${width}px${width === 390 ? ' after eligibility fails' : ''}`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height: 900 });
-      await openFixture(page, '/?view=flow', {
-        trialEligible: false,
-        existingSubscription: true,
-        failures: width === 390 ? { trialEligibility: 'offline' } : {},
-      });
-      await page.evaluate(() =>
-        localStorage.setItem(
-          'onboarding-flow-step',
-          JSON.stringify({ user: 'macro|ada@acme.com', step: 'plan' })
-        )
-      );
-      await page.reload();
-      await expect(heading(page, 'Manage your subscription.')).toBeVisible();
-      await expect(
-        page.getByText('30 days free, then', { exact: false })
-      ).toHaveCount(0);
-      await expect(
-        page.getByRole('button', { name: 'Continue with Pro', exact: true })
-      ).toBeDisabled();
-      await expect(
-        page.getByRole('button', { name: 'Continue with Max', exact: true })
-      ).toBeDisabled();
-      await page
-        .getByRole('button', { name: 'Manage subscription', exact: true })
-        .tap();
-      const calls = await page.evaluate(() => window.onboardingFixture.calls());
-      expect(calls).toContain('manageSubscription');
-      expect(calls.some((call) => call.startsWith('checkout:'))).toBe(false);
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth
-        )
-      ).toBe(true);
-    });
-  }
-});
-
 test('connecting an inbox starts the first suggestions generation once, without routine suggestions', async ({
   page,
 }) => {
@@ -980,8 +747,10 @@ test.describe('a phone browser finishing onboarding', () => {
   test('ends on Macro is better on desktop before entering the app', async ({
     page,
   }) => {
-    await openFixture(page, '/?view=flow&step=plan&handoff');
-    await page.getByRole('button', { name: 'Start 30 day trial' }).click();
+    await openFixture(page, '/?view=flow&step=team&handoff', {
+      teams: [{ name: 'Acme', ownerId: 'macro|owner@example.com' }],
+    });
+    await page.getByRole('button', { name: 'Continue' }).click();
 
     await expect(heading(page, 'Macro is better on desktop.')).toBeVisible();
     await expect(
@@ -1000,25 +769,14 @@ test.describe('a phone browser finishing onboarding', () => {
         .map((e) => e.data)
     ).toEqual([{ action: 'viewed' }, { action: 'continue_in_browser' }]);
   });
-  test('ends there after Continue with Free too', async ({ page }) => {
-    await openFixture(page, '/?view=flow&step=plan&handoff');
-    await page
-      .getByRole('button', { name: 'Continue with Free' })
-      .last()
-      .click();
-    await expect(heading(page, 'Macro is better on desktop.')).toBeVisible();
-    await page.getByRole('button', { name: 'Continue in browser' }).click();
-    await expectLanded(page, 'Entered Macro at /home');
-  });
 
-  test('ends there after the routines step, once the plan is chosen', async ({
-    page,
-  }) => {
-    await openFixture(page, '/?view=flow&step=plan&handoff', {
+  test('ends there after the routines step', async ({ page }) => {
+    await openFixture(page, '/?view=flow&step=team&handoff', {
+      teams: [{ name: 'Acme', ownerId: 'macro|owner@example.com' }],
       routineSuggestionsEnabled: true,
       routineSuggestions: { status: 'none', suggestions: [] },
     });
-    await page.getByRole('button', { name: 'Start 30 day trial' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
     await expect(
       heading(page, 'Put your busywork on autopilot.')
     ).toBeVisible();

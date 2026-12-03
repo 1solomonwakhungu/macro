@@ -4,7 +4,6 @@ import type {
 } from '@service-scheduled-action/generated/schemas';
 import { cleanup, fireEvent, screen, waitFor } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CheckoutHandoff, CheckoutReturn } from '../core/checkout';
 import type { EmailAccount } from '../core/email-accounts';
 import type { OnboardingStep } from '../core/steps';
 import {
@@ -17,7 +16,6 @@ import {
   FAKE_VIEWER_ID,
   type FakeOnboardingWorld,
 } from '../tests/fake-onboarding-context';
-import { renderInviteOfferStub } from '../tests/invite-offer-stub';
 import {
   renderWithFakeOnboarding,
   stubOnboardingBrowser,
@@ -101,35 +99,26 @@ function setup(
     /** Raw `?step` value, including unknown names. */
     step?: string;
     next?: string;
-    checkoutReturn?: CheckoutReturn;
     /** Keeps only the team list loading this long. */
     teamsLatencyMs?: number;
-    /** How the host hands off checkout; the web page leaves by default. */
-    checkoutHandoff?: CheckoutHandoff;
   } = {}
 ) {
   if (options.resume) saveStep(FAKE_VIEWER_ID, options.resume);
   const navigate = vi.fn();
-  const redirect = vi.fn(
-    (_url: string): CheckoutHandoff => options.checkoutHandoff ?? 'page-leaving'
-  );
   const signedOut = vi.fn();
   const { fake } = renderWithFakeOnboarding(
     () => (
       <OnboardingFlowView
         next={options.next}
         step={options.step}
-        checkoutReturn={options.checkoutReturn}
         onNavigate={navigate}
-        onRedirect={redirect}
         onSignedOut={signedOut}
-        renderInviteOffer={renderInviteOfferStub}
       />
     ),
     options.world,
     { teamsLatencyMs: options.teamsLatencyMs }
   );
-  return { fake, navigate, redirect, signedOut };
+  return { fake, navigate, signedOut };
 }
 
 const heading = (name: string | RegExp) =>
@@ -189,7 +178,7 @@ describe('onboarding flow', () => {
     await heading('Which features do you want to try first?');
   });
 
-  it('walks every step and finishes with Free', async () => {
+  it('walks every step and finishes', async () => {
     const { fake, navigate } = setup({ next: '/channel/launch' });
 
     await heading('Create your workspace');
@@ -224,11 +213,6 @@ describe('onboarding flow', () => {
       'createTeam:Acme:grace@acme.com,alan@acme.com'
     );
     click('Continue');
-
-    await heading('Free Claude & GPT for 30 days.');
-    fireEvent.click(
-      screen.getAllByRole('button', { name: 'Continue with Free' }).at(-1)!
-    );
 
     await waitFor(() =>
       expect(navigate).toHaveBeenCalledWith('/channel/launch')
@@ -351,7 +335,7 @@ describe('onboarding flow', () => {
   });
 
   it('shows the created team with its invite link before continuing', async () => {
-    const { fake } = setup({ resume: 'team' });
+    const { fake, navigate } = setup({ resume: 'team' });
     await heading('Built for teams.');
     click('Create team & invite 2');
     await screen.findByText("You're on Acme");
@@ -375,7 +359,7 @@ describe('onboarding flow', () => {
     );
 
     click('Continue');
-    await heading('Free Claude & GPT for 30 days.');
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/home'));
   });
 
   it('keeps the on-team panel when copying the invite link fails', async () => {
@@ -400,13 +384,13 @@ describe('onboarding flow', () => {
   });
 
   it('offers personal addresses referrals instead of a team', async () => {
-    const { fake } = setup({
+    const { fake, navigate } = setup({
       resume: 'team',
       world: { record: { status: 'active', suggestedTeamDomain: undefined } },
     });
     await heading('Invite friends.');
     expect(
-      screen.getByText('Get $10 of AI credit for each person who signs up.')
+      screen.getByText('Invite people you work with to join you on Macro.')
     ).toBeTruthy();
     expect(screen.queryByText('Workspace name')).toBeNull();
     expect(screen.queryByRole('switch')).toBeNull();
@@ -430,7 +414,7 @@ describe('onboarding flow', () => {
     });
     click('Send 2 invites');
 
-    await heading('Free Claude & GPT for 30 days.');
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/home'));
     expect(fake.calls()).toContain(
       'sendReferralInvites:grace@example.com,alan@example.com'
     );
@@ -478,13 +462,13 @@ describe('onboarding flow', () => {
   });
 
   it('lets personal addresses skip referrals', async () => {
-    const { fake } = setup({
+    const { fake, navigate } = setup({
       resume: 'team',
       world: { record: { status: 'active', suggestedTeamDomain: undefined } },
     });
     await heading('Invite friends.');
     click('Skip for now');
-    await heading('Free Claude & GPT for 30 days.');
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/home'));
     expect(fake.calls().some((c) => c.startsWith('sendReferralInvites'))).toBe(
       false
     );
@@ -500,7 +484,7 @@ describe('onboarding flow', () => {
 
   it('opens a step link on that step and records it as the entry', async () => {
     const { fake } = setup({
-      step: 'plan',
+      step: 'team',
       world: {
         emailAccounts: [
           {
@@ -511,13 +495,10 @@ describe('onboarding flow', () => {
         ],
       },
     });
-    await heading('Free Claude & GPT for 30 days.');
-    expect(
-      screen.getByRole('button', { name: 'Start 30 day trial' })
-    ).toBeTruthy();
+    await heading('Built for teams.');
     expect(fake.events()).toContainEqual({
       event: 'onboarding_v4_started',
-      data: { signup_method: 'google', entry_step: 'plan' },
+      data: { signup_method: 'google', entry_step: 'team' },
     });
   });
 
@@ -546,21 +527,8 @@ describe('onboarding flow', () => {
   });
 
   it('prefers saved progress over the step link', async () => {
-    setup({ resume: 'team', step: 'plan' });
+    setup({ resume: 'team', step: 'tools' });
     await heading('Built for teams.');
-  });
-
-  it('lets a checkout return beat saved progress and the step link', async () => {
-    const { navigate } = setup({
-      resume: 'work',
-      step: 'team',
-      checkoutReturn: { t: 'success', tier: 'premium' },
-      world: { webhookPollsRemaining: 1 },
-    });
-    await heading('Your workspace is ready.');
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/home'), {
-      timeout: 3_000,
-    });
   });
 
   it('keeps a deep-linked step after the link is gone and the session is new', async () => {
@@ -598,7 +566,7 @@ describe('onboarding flow', () => {
 
   it('resumes Google sign-up at work ahead of saved progress and a step link', async () => {
     saveSignupDraft({ step: 'work', accent: '#f77d67', authenticating: true });
-    setup({ resume: 'team', step: 'plan' });
+    setup({ resume: 'team', step: 'tools' });
     await heading(/Connect your work/);
   });
 
@@ -607,58 +575,6 @@ describe('onboarding flow', () => {
     const { fake } = setup();
     await heading(/Connect your work/);
     expect(fake.world.accent).toBe('#f77d67');
-  });
-
-  it('returns from checkout to the plan step and finishes once the license lands', async () => {
-    const { navigate } = setup({
-      resume: 'welcome',
-      checkoutReturn: { t: 'success', tier: 'premium' },
-      world: { webhookPollsRemaining: 1 },
-    });
-    await heading('Your workspace is ready.');
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/home'), {
-      timeout: 3_000,
-    });
-  });
-
-  it('starts hosted checkout from the trial offer', async () => {
-    const { redirect } = setup({ resume: 'plan' });
-    await heading('Free Claude & GPT for 30 days.');
-    click('Start 30 day trial');
-    await waitFor(() =>
-      expect(redirect).toHaveBeenCalledWith(
-        'https://checkout.stripe.test/premium'
-      )
-    );
-  });
-
-  it('keeps the plan step usable after checkout opens in the system browser', async () => {
-    const { fake, navigate, redirect } = setup({
-      resume: 'plan',
-      checkoutHandoff: 'opened-in-browser',
-    });
-    await heading('Free Claude & GPT for 30 days.');
-    click('Start 30 day trial');
-    await waitFor(() => expect(redirect).toHaveBeenCalledOnce());
-    // Closing that browser must leave both ways forward open: checkout again,
-    // or Free.
-    const trial = screen.getByRole('button', { name: 'Start 30 day trial' });
-    await waitFor(() => expect(trial.hasAttribute('disabled')).toBe(false));
-    click('Start 30 day trial');
-    await waitFor(() => expect(redirect).toHaveBeenCalledTimes(2));
-    await waitFor(() =>
-      expect(
-        screen
-          .getAllByRole('button', { name: 'Continue with Free' })
-          .at(-1)!
-          .hasAttribute('disabled')
-      ).toBe(false)
-    );
-    fireEvent.click(
-      screen.getAllByRole('button', { name: 'Continue with Free' }).at(-1)!
-    );
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/home'));
-    expect(fake.calls()).toContain('completeOnboarding');
   });
 
   it('preserves team inputs and focus when onboarding suggestions refresh', async () => {
@@ -696,67 +612,21 @@ describe('onboarding flow', () => {
     });
   });
 
-  it('passes over the team step and the plan for someone who already joined a free team', async () => {
+  it('passes over the team step for someone who already joined a team', async () => {
     const { fake, navigate } = setup({
       resume: 'tools',
       world: { teams: [ACME] },
     });
     await heading('Connect your tools.');
     click('Continue');
-    // Only the team's owner buys a plan, for the whole team.
     await waitFor(() =>
       expect(navigate).toHaveBeenCalledExactlyOnceWith('/home')
     );
     expect(screen.queryByText("You're on Acme")).toBeNull();
-    expect(screen.queryByText('Free Claude & GPT for 30 days.')).toBeNull();
     expect(fake.events()).toContainEqual({
       event: 'onboarding_v4_team',
       data: { action: 'already_on_team' },
     });
-  });
-
-  it.each([
-    { entry: 'saved plan step', options: { resume: 'plan' as const } },
-    { entry: 'plan step link', options: { step: 'plan' } },
-  ])(
-    'finishes a $entry on Free for a member of someone else’s team',
-    async ({ options }) => {
-      const { navigate, redirect } = setup({
-        ...options,
-        world: { teams: [ACME] },
-        teamsLatencyMs: 20,
-      });
-      // Only the team's owner buys a plan; a member's checkout is refused.
-      await waitFor(() =>
-        expect(navigate).toHaveBeenCalledExactlyOnceWith('/home')
-      );
-      expect(screen.queryByText('Free Claude & GPT for 30 days.')).toBeNull();
-      expect(
-        screen.queryByRole('button', { name: 'Start 30 day trial' })
-      ).toBeNull();
-      expect(redirect).not.toHaveBeenCalled();
-    }
-  );
-
-  it('finishes from the tools step for a licensed member of a team', async () => {
-    const { navigate } = setup({
-      resume: 'tools',
-      world: {
-        teams: [ACME],
-        viewer: {
-          id: FAKE_VIEWER_ID,
-          email: 'ada@acme.com',
-          tutorialComplete: false,
-          licensed: true,
-        },
-      },
-    });
-    await heading('Connect your tools.');
-    click('Continue');
-    await waitFor(() =>
-      expect(navigate).toHaveBeenCalledExactlyOnceWith('/home')
-    );
-    expect(screen.queryByText("You're on Acme")).toBeNull();
   });
 
   it('confirms an existing team membership', async () => {
@@ -771,44 +641,11 @@ describe('onboarding flow', () => {
     });
   });
 
-  it('finishes for a licensed team member without showing trial or Free offers', async () => {
-    const { navigate, redirect } = setup({
-      resume: 'plan',
-      world: {
-        teams: [ACME],
-        viewer: {
-          id: FAKE_VIEWER_ID,
-          email: 'ada@acme.com',
-          tutorialComplete: false,
-          licensed: true,
-        },
-      },
-    });
-    await heading('Your workspace is ready.');
-    expect(
-      screen.queryByRole('button', { name: 'Start 30 day trial' })
-    ).toBeNull();
-    expect(screen.queryByRole('table')).toBeNull();
-    expect(
-      screen.queryByRole('button', { name: 'Continue with Free' })
-    ).toBeNull();
-    await waitFor(() =>
-      expect(navigate).toHaveBeenCalledExactlyOnceWith('/home')
-    );
-    expect(redirect).not.toHaveBeenCalled();
-  });
-
-  it('finishes a licensed member directly on the team step while saving', async () => {
+  it('finishes a team member directly on the team step while saving', async () => {
     const { fake, navigate } = setup({
       resume: 'team',
       world: {
         teams: [ACME],
-        viewer: {
-          id: FAKE_VIEWER_ID,
-          email: 'ada@acme.com',
-          tutorialComplete: false,
-          licensed: true,
-        },
       },
     });
     const completion = Promise.withResolvers<{ t: 'completed' }>();
@@ -825,7 +662,6 @@ describe('onboarding flow', () => {
     expect(
       screen.getByRole('heading', { name: 'Built for teams.' })
     ).toBeTruthy();
-    expect(screen.queryByText('Your workspace is ready.')).toBeNull();
     expect(readSavedStep(FAKE_VIEWER_ID)).toBe('team');
     expect(save).toHaveBeenCalledOnce();
     expect(navigate).not.toHaveBeenCalled();
@@ -836,39 +672,11 @@ describe('onboarding flow', () => {
     );
   });
 
-  it('finishes a free team member on Free without offering a plan', async () => {
-    const { fake, navigate, redirect } = setup({
-      resume: 'team',
-      world: { teams: [ACME] },
-    });
-    await heading('Built for teams.');
-    click('Continue');
-
-    await waitFor(() =>
-      expect(navigate).toHaveBeenCalledExactlyOnceWith('/home')
-    );
-    expect(screen.queryByRole('table')).toBeNull();
-    expect(
-      screen.queryByRole('button', { name: 'Start 30 day trial' })
-    ).toBeNull();
-    expect(redirect).not.toHaveBeenCalled();
-    expect(fake.events()).toContainEqual({
-      event: 'onboarding_v4_team',
-      data: { action: 'already_on_team' },
-    });
-  });
-
-  it('lets a licensed member retry a failed save from the team step', async () => {
+  it('lets a member retry a failed save from the team step', async () => {
     const { fake, navigate } = setup({
       resume: 'team',
       world: {
         teams: [ACME],
-        viewer: {
-          id: FAKE_VIEWER_ID,
-          email: 'ada@acme.com',
-          tutorialComplete: false,
-          licensed: true,
-        },
         failures: { completion: 'Save failed' },
       },
     });
@@ -904,7 +712,6 @@ describe('onboarding flow', () => {
           id: FAKE_VIEWER_ID,
           email: 'ada@acme.com',
           tutorialComplete: true,
-          licensed: false,
         },
       },
     });
@@ -934,7 +741,6 @@ describe('onboarding flow', () => {
             id: `macro|${email}`,
             email,
             tutorialComplete: false,
-            licensed: false,
           },
         },
       });
@@ -1244,18 +1050,15 @@ describe('onboarding flow', () => {
     expect(fake.calls()).toContain('createRoutine:sort:Label my mail');
   });
 
-  it('ends with the routines step once a plan is chosen, where suggestions are on', async () => {
+  it('ends with the routines step after team setup, where suggestions are on', async () => {
     const { fake, navigate } = setup({
-      resume: 'plan',
-      world: { routineSuggestionsEnabled: true },
+      resume: 'team',
+      world: { teams: [ACME], routineSuggestionsEnabled: true },
     });
-    await heading('Free Claude & GPT for 30 days.');
-    fireEvent.click(
-      screen.getAllByRole('button', { name: 'Continue with Free' }).at(-1)!
-    );
+    await screen.findByText("You're on Acme");
+    click('Continue');
     await heading('Put your busywork on autopilot.');
     expect(fake.calls()).not.toContain('completeOnboarding');
-    // The plan is settled: no going back to it.
     expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
     click('Continue to workspace');
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/home'));

@@ -1,5 +1,4 @@
 import { teamInviteLinkUrl } from '@app/features/settings/TeamInviteLinkSection';
-import { confirmJoiningTeam } from '@app/features/team-invitations/confirm-join-team';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { toast } from '@core/component/Toast/Toast';
 import { SERVER_HOSTS } from '@core/constant/servers';
@@ -11,12 +10,6 @@ import { writeClipboardData } from '@core/util/dataTransfer';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { getWebOrigin } from '@core/util/webOrigin';
 import { Telemetry } from '@macro-inc/observability';
-import {
-  useAiBillingPlansQuery,
-  useCreateBillingPortalMutation,
-  useCreateCheckoutSessionMutation,
-  useTrialEligibilityQuery,
-} from '@queries/auth';
 import { useCompleteTutorialMutation } from '@queries/auth/tutorial';
 import { type UserInfoData, useUserInfoQuery } from '@queries/auth/user-info';
 import { queryClient } from '@queries/client';
@@ -24,7 +17,6 @@ import { type Connector, useConnectors } from '@queries/connectors';
 import { invalidateEmailLinks, useEmailLinksQuery } from '@queries/email/link';
 import { queryReadyGate } from '@queries/gate';
 import { useGithubStarsQuery } from '@queries/github-stars';
-import { useGtmInviteOfferQuery } from '@queries/gtm-invite/links';
 import {
   useCompleteOnboardingMutation,
   useOnboardingQuery,
@@ -49,7 +41,6 @@ import type {
   OnboardingContext,
   ViewerState,
 } from './context/onboarding-context';
-import { onboardingCheckoutRequest } from './core/checkout';
 import {
   type HeldApp,
   onboardingConnectedTools,
@@ -159,8 +150,6 @@ function toViewerState(result: UserInfoResult): ViewerState {
       id: data.userId,
       email: data.email ?? undefined,
       tutorialComplete: data.tutorialComplete === true,
-      licensed:
-        data.licenseStatus === 'active' || data.licenseStatus === 'trialing',
     },
   };
 }
@@ -172,8 +161,6 @@ export function createAppOnboardingContext(): OnboardingContext {
   const startAddInbox = useAddInboxFlow();
   const createTeam = useCreateTeamWithInvitesMutation();
   const joinTeam = useJoinTeamMutation();
-  const checkout = useCreateCheckoutSessionMutation();
-  const billingPortal = useCreateBillingPortalMutation();
   const completeOnboarding = useCompleteOnboardingMutation();
   const completeTutorial = useCompleteTutorialMutation();
   const connectTool = createOnboardingToolConnect();
@@ -218,9 +205,6 @@ export function createAppOnboardingContext(): OnboardingContext {
   };
   return {
     viewer,
-    refreshViewer: async () => {
-      return toViewerState(await userInfo.refetch());
-    },
 
     createOnboardingRecord: () => {
       // Reading the record creates it and starts gathers, so only a viewer who
@@ -323,7 +307,6 @@ export function createAppOnboardingContext(): OnboardingContext {
       await adopt({ name: team.name, ownerId: team.owner_id });
     },
     joinTeam: async (inviteId) => {
-      if (!(await confirmJoiningTeam())) return false;
       await joinTeam.mutateAsync({ teamInviteId: inviteId });
       await onboardingTeams().replace();
       return true;
@@ -365,50 +348,6 @@ export function createAppOnboardingContext(): OnboardingContext {
       );
     },
 
-    createInviteOffer: () => {
-      const query = useGtmInviteOfferQuery({ enabled: needsOnboarding });
-      return () => loadableQuery(query, (offer) => offer ?? null);
-    },
-    createTrialEligibility: () => {
-      const query = useTrialEligibilityQuery({ enabled: needsOnboarding });
-      return {
-        eligibility: () =>
-          loadableQuery(query, (data) => data.eligible, {
-            retainDataOnError: false,
-          }),
-        existingSubscription: () =>
-          queryReadyGate(query) && query.data.existingSubscription,
-        managing: () => billingPortal.isPending,
-        manage: async () => {
-          try {
-            const result = await billingPortal.mutateAsync({
-              returnUrl: window.location.href,
-            });
-            window.location.href = result;
-          } catch {
-            toast.failure(
-              "Couldn't open billing management. Please try again."
-            );
-          }
-        },
-        retry: () => {
-          fireAndForget(query.refetch(), 'onboarding');
-        },
-      };
-    },
-    createPlanCatalog: () => {
-      const query = useAiBillingPlansQuery();
-      return {
-        catalog: () => loadableQuery(query, (data) => data),
-        retry: () => {
-          fireAndForget(query.refetch(), 'onboarding');
-        },
-      };
-    },
-    startCheckout: (tier, terms, interval) =>
-      checkout.mutateAsync(
-        onboardingCheckoutRequest(getWebOrigin(), tier, terms, interval)
-      ),
     completeOnboarding: async ({ skipped }) => {
       // Finish the row before publishing tutorialComplete, which lets the
       // auth gate unmount onboarding. The tutorial mutation updates its cache

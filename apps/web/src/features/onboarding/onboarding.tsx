@@ -1,15 +1,11 @@
-import { InviteOfferPanel } from '@app/features/gtm-invite/InviteOfferPanel';
 import { isMobile } from '@core/mobile/isMobile';
 import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import { storeListingUrl } from '@core/mobile/native-update-link';
-import { isTauri } from '@core/util/platform';
-import { openExternalUrl } from '@core/util/url';
 import { useUserInfoQuery } from '@queries/auth/user-info';
 import { useNavigate, useSearchParams } from '@solidjs/router';
 import type { JSX } from 'solid-js';
 import { createEffect, createSignal, onMount, Show } from 'solid-js';
 import { OnboardingProvider } from './context/onboarding-context';
-import { parseCheckoutReturn } from './core/checkout';
 import { phoneStorePlatform } from './core/desktop-handoff';
 import { parseOnboardingStepParam } from './core/steps';
 import { createAppOnboardingContext } from './create-app-onboarding-context';
@@ -55,28 +51,9 @@ export function Onboarding(props: { next?: string }) {
         (typeof params.next === 'string' ? params.next : undefined)
       }
       step={requestedStep}
-      checkoutReturn={parseCheckoutReturn(params)}
       onNavigate={(target) => navigate(target, { replace: true })}
       onFinished={finished}
-      onRedirect={(url) => {
-        // The desktop app's navigation plugin opens an external URL in the
-        // system browser and keeps this page; the web page navigates away.
-        if (isTauri()) {
-          openExternalUrl(url);
-          return 'opened-in-browser';
-        }
-        window.location.href = url;
-        return 'page-leaving';
-      }}
       onSignedOut={() => navigate('/login', { replace: true })}
-      renderInviteOffer={(offer, actions) => (
-        <InviteOfferPanel
-          offer={offer}
-          finishing={actions.finishing()}
-          onStartCheckout={actions.onClaim}
-          onContinueFree={actions.onContinueFree}
-        />
-      )}
     />
   );
   return (

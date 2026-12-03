@@ -6,7 +6,6 @@ import { unwrap } from 'solid-js/store';
 import { render } from 'solid-js/web';
 import { OnboardingProvider } from '../../onboarding/context/onboarding-context';
 import { createFakeOnboarding } from '../../onboarding/tests/fake-onboarding-context';
-import { renderInviteOfferStub } from '../../onboarding/tests/invite-offer-stub';
 import { OnboardingFlowView } from '../../onboarding/views/onboarding-flow-view';
 import { OnboardingPendingView } from '../../onboarding/views/onboarding-pending-view';
 import { SignupJourneyView } from '../../onboarding/views/signup-journey-view';
@@ -121,7 +120,6 @@ function createOnboardingFor(user: AuthUser) {
         id: user.id,
         email: user.email ?? '',
         tutorialComplete: user.tutorialComplete,
-        licensed: false,
       },
       inboxesToConnect: user.email ? [user.email] : [],
     },
@@ -160,14 +158,8 @@ function SignedIn(props: { user: AuthUser }) {
       <OnboardingProvider value={onboarding.context}>
         <OnboardingFlowView
           next={undefined}
-          checkoutReturn={undefined}
           onNavigate={land}
-          onRedirect={(url) => {
-            location.assign(url);
-            return 'page-leaving';
-          }}
           onSignedOut={() => land('/login')}
-          renderInviteOffer={renderInviteOfferStub}
         />
       </OnboardingProvider>
     </Show>

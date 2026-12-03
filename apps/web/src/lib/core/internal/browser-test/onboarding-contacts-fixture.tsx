@@ -25,7 +25,6 @@ export function OnboardingContactsFixture() {
       id: 'macro|viewer@example.com',
       email: 'VIEWER@team.example.com',
       tutorialComplete: false,
-      licensed: false,
     },
     record: {
       status: 'active',

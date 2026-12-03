@@ -36,8 +36,9 @@ describe('afterOnboardingTarget', () => {
 
 describe('onboarding entry links', () => {
   it('keeps a validated step on the onboarding path', () => {
-    expect(onboardingPathWithStep('plan')).toBe('/onboarding?step=plan');
+    expect(onboardingPathWithStep('team')).toBe('/onboarding?step=team');
     expect(onboardingPathWithStep(['work'])).toBe('/onboarding?step=work');
+    expect(onboardingPathWithStep('plan')).toBe('/onboarding');
     expect(onboardingPathWithStep('email')).toBe('/onboarding');
     expect(onboardingPathWithStep(undefined)).toBe('/onboarding');
   });
@@ -49,7 +50,8 @@ describe('onboarding entry links', () => {
     expect(onboardingRedirectPath('/channel/launch?ref=1&step=nope')).toBe(
       '/onboarding?next=%2Fchannel%2Flaunch%3Fref%3D1'
     );
-    expect(onboardingRedirectPath('/?step=plan')).toBe('/onboarding?step=plan');
+    expect(onboardingRedirectPath('/?step=team')).toBe('/onboarding?step=team');
+    expect(onboardingRedirectPath('/?step=plan')).toBe('/onboarding');
     expect(onboardingRedirectPath('/home?step=work')).toBe(
       '/onboarding?step=work'
     );

@@ -91,7 +91,7 @@ export function TeamStep(props: {
       title={referring() ? 'Invite friends.' : undefined}
       subtitle={
         referring()
-          ? 'Get $10 of AI credit for each person who signs up.'
+          ? 'Invite people you work with to join you on Macro.'
           : undefined
       }
     >
@@ -275,7 +275,6 @@ function TeamForm(props: {
         name={form.name()}
         emails={form.slots()}
         disabled={form.pending() || props.finishing}
-        hint="Invite teammates now for $10 AI credit each"
         onNameChange={form.setName}
         onEmailChange={form.setSlot}
         onRemoveEmail={form.removeSlot}

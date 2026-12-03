@@ -6,7 +6,6 @@ export const ONBOARDING_STEPS = [
   'personal',
   'tools',
   'team',
-  'plan',
   'routines',
 ] as const;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
@@ -54,15 +53,13 @@ export function parseOnboardingStepParam(
 
 /**
  * Where to open the flow.
- * Checkout return, then saved progress (including legacy names), then a
- * `?step` link, then welcome. A Google sign-up return is passed in as `work`.
+ * Saved progress (including legacy names), then a `?step` link, then welcome.
+ * A Google sign-up return is passed in as `work`.
  */
 export function restoreOnboardingStep(
   saved: unknown,
-  checkoutReturn = false,
   requestedStep?: unknown
 ): OnboardingStep {
-  if (checkoutReturn) return 'plan';
   const resumed = resumeSavedStep(saved);
   if (resumed) return resumed;
   return parseOnboardingStepParam(requestedStep) ?? 'welcome';
@@ -73,6 +70,7 @@ function resumeSavedStep(saved: unknown): OnboardingStep | undefined {
   if (typeof saved !== 'string') return undefined;
   if (saved === 'email') return 'work';
   if (saved.startsWith('connect-')) return 'tools';
-  if (saved === 'building' || saved === 'summary') return 'plan';
+  if (saved === 'building' || saved === 'summary' || saved === 'plan')
+    return 'team';
   return ONBOARDING_STEPS.find((step) => step === saved);
 }
