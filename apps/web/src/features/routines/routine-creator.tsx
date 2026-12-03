@@ -2,8 +2,7 @@ import { openAgentsPage } from '@app/features/agents-view/primitives/open-page';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
-import { useHasPaidAccess } from '@core/auth/license';
-import { defaultModelForPlan } from '@core/component/AI/constant';
+import { DEFAULT_MODEL } from '@core/component/AI/constant';
 import {
   enableRoutineBackgroundDrafts,
   enableRoutineStarterTemplates,
@@ -27,9 +26,8 @@ export function RoutineCreator(
 ) {
   const panel = useSplitPanelOrThrow();
   const layout = useSplitLayout();
-  const hasPaidAccess = useHasPaidAccess();
   const templates = useFeatureFlag(enableRoutineStarterTemplates);
-  const defaultModel = () => defaultModelForPlan(hasPaidAccess());
+  const defaultModel = () => DEFAULT_MODEL;
   const catalog = useRoutineCatalog();
   const background = useFeatureFlag(enableRoutineBackgroundDrafts);
   // The page reads its first draft from the unsent-draft store.

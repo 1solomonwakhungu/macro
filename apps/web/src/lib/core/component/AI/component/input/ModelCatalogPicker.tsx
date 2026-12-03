@@ -5,7 +5,6 @@ import ArrowLeft from '@icon/system/regular/arrow-left.svg';
 import CaretDown from '@icon/system/regular/caret-left.svg';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
-import LockIcon from '@icon/system/regular/lock-simple.svg';
 import MagnifyingGlassIcon from '@icon/system/regular/magnifying-glass.svg';
 import SquaresFour from '@icon/system/regular/squares-four.svg';
 import { Button, type ButtonSize, cn, Dropdown } from '@ui';
@@ -34,8 +33,6 @@ type ModelCatalogPickerProps = {
   value: string | null;
   options: CatalogModelOption[];
   onSelect: (id: string) => void;
-  /** Called instead of `onSelect` for a `locked` option, e.g. to open the paywall. */
-  onLocked?: (id: string) => void;
   onCloseAutoFocus?: (event: Event) => void;
   modelRow?: Component<ModelRowProps>;
   disabled?: boolean;
@@ -71,15 +68,9 @@ export function ModelRow(props: ModelRowProps) {
       disabled={props.disabled}
       class={cn(
         'min-h-8 gap-2',
-        props.selected && 'bg-ink/5 text-ink font-medium',
-        props.option.locked && 'opacity-50'
+        props.selected && 'bg-ink/5 text-ink font-medium'
       )}
       title={props.option.description ?? props.option.label}
-      aria-label={
-        props.option.locked
-          ? `${props.option.label}, upgrade required`
-          : undefined
-      }
       onSelect={props.onSelect}
     >
       <ModelIcon model={props.option.id} />
@@ -88,9 +79,6 @@ export function ModelRow(props: ModelRowProps) {
       </span>
       <Show when={props.hint}>
         <span class="shrink-0 text-xs text-ink-extra-muted">{props.hint}</span>
-      </Show>
-      <Show when={props.option.locked}>
-        <LockIcon class="size-3.5 shrink-0 text-ink-extra-muted" />
       </Show>
       <Show when={props.selected}>
         <CheckIcon class="size-3.5 shrink-0 text-accent" />
@@ -148,9 +136,7 @@ export function ModelCatalogPicker(props: ModelCatalogPickerProps) {
       : displayValue();
   const choose = (id: string) => {
     setOpen(false);
-    if (props.options.find((option) => option.id === id)?.locked)
-      props.onLocked?.(id);
-    else props.onSelect(id);
+    props.onSelect(id);
   };
   const triggerContents = () => (
     <>
@@ -377,14 +363,8 @@ function ModelCatalogSheet(
                           type="button"
                           role="radio"
                           aria-checked={option.id === props.value}
-                          aria-label={
-                            option.locked
-                              ? `${option.label}, upgrade required`
-                              : undefined
-                          }
                           aria-disabled={props.disabled || undefined}
                           title={option.description}
-                          class={cn(option.locked && 'opacity-50')}
                           onClick={() => {
                             if (!props.disabled) props.onChoose(option.id);
                           }}
@@ -393,9 +373,6 @@ function ModelCatalogSheet(
                           <span class="min-w-0 flex-1 whitespace-normal wrap-anywhere">
                             {option.label}
                           </span>
-                          <Show when={option.locked}>
-                            <LockIcon class="size-3.5 shrink-0 text-ink-muted" />
-                          </Show>
                           <Show when={option.id === props.value}>
                             <CheckIcon class="size-3.5 shrink-0 text-accent" />
                           </Show>

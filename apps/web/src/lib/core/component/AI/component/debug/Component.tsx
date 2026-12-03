@@ -280,7 +280,6 @@ function ProviderFailureDemoInner(props: {
       controllerOptions={{
         onSwitchModel,
         hasAlternateModel: () => nextModel() !== undefined,
-        onShowPaywall: () => {},
       }}
     >
       <ProviderFailureDemoBody

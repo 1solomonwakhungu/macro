@@ -4,7 +4,6 @@ import { lazyNamed } from '@core/util/lazyNamed';
 import { Show, Suspense } from 'solid-js';
 import { CalendarSettings } from '../calendar/calendar-settings';
 import { CrmSettings as Crm } from '../crm/crm-settings';
-import { Usage } from '../usage/usage';
 import { Account } from './Account';
 import { AccountManagers } from './AccountManagers';
 import { Admin } from './Admin';
@@ -12,7 +11,6 @@ import { Agent } from './Agent';
 import { AgentSettings } from './AgentSettings';
 import { ApiKeys } from './ApiKeys';
 import { Appearance } from './Appearance';
-import { Billing } from './Billing';
 import { Bots } from './Bots';
 import { Downloads } from './Downloads';
 import { EmailSettings } from './email-settings';
@@ -66,12 +64,6 @@ export function SettingsTabContent(props: {
       </Show>
       <Show when={isCurrentTab('Notifications')}>
         <Notifications />
-      </Show>
-      <Show when={isCurrentTab('Billing')}>
-        <Billing />
-      </Show>
-      <Show when={isCurrentTab('Usage')}>
-        <Usage />
       </Show>
       <Show when={isCurrentTab('Appearance')}>
         <Appearance />

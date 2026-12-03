@@ -1,8 +1,7 @@
 import { openAgentsPage } from '@app/features/agents-view/primitives/open-page';
 import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
-import { useHasPaidAccess } from '@core/auth/license';
-import { defaultModelForPlan } from '@core/component/AI/constant';
+import { DEFAULT_MODEL } from '@core/component/AI/constant';
 import {
   type BackgroundWorkSummary,
   showBackgroundWork,
@@ -54,7 +53,6 @@ export function RoutineDraftsWatcher() {
   const drafts = useDraftJobs(() => true);
   const onScreen = useDraftsOnScreen();
   const layout = useSplitLayout();
-  const hasPaidAccess = useHasPaidAccess();
   const offScreen = (job: DraftJob) => !onScreen.isShown(job.id);
   const openCreator = () =>
     layout.popoverSplit({ type: 'component', id: 'routine-compose' });
@@ -81,7 +79,7 @@ export function RoutineDraftsWatcher() {
 
   const review = (job: ReadyDraftJob) => {
     const error = openDraftJob(job, {
-      defaultModel: defaultModelForPlan(hasPaidAccess()),
+      defaultModel: DEFAULT_MODEL,
       from: 'toast',
       open: () => openAgentsPage(layout, 'routines', { routineId: 'new' }),
     });

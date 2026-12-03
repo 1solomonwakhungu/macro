@@ -2,10 +2,6 @@ import { SERVER_HOSTS } from '@core/constant/servers';
 import { fetchWithToken } from '@core/util/fetchWithToken';
 import { type ErrorResponseHandler, statusError } from '@core/util/safeFetch';
 import type { TraceContext } from '@macro-inc/observability';
-import {
-  type AI_USAGE_LIMIT_ERROR,
-  readAiUsageLimitError,
-} from '../ai-usage-limit';
 import { getCreateComputerScreenTicketUrl } from './generated/client';
 import type {
   AgentModeChoiceResponse,
@@ -77,11 +73,9 @@ const sessionError: ErrorResponseHandler<never> = async (response) => {
 };
 
 const sessionAiError: ErrorResponseHandler<
-  typeof AI_USAGE_LIMIT_ERROR | typeof NO_RUNTIME_ACCESS_ERROR
+  typeof NO_RUNTIME_ACCESS_ERROR
 > = async (response) =>
-  (await readAiUsageLimitError(response)) ??
-  (await readNoRuntimeAccessError(response)) ??
-  (await sessionError(response));
+  (await readNoRuntimeAccessError(response)) ?? (await sessionError(response));
 
 export const PROVIDER_CREDENTIAL_REJECTED =
   'PROVIDER_CREDENTIAL_REJECTED' as const;
@@ -262,7 +256,7 @@ export const agentHarnessServiceClient = {
   create(request: CreateAgentSessionRequest) {
     return fetchWithToken<
       CreateAgentSessionResponse,
-      typeof AI_USAGE_LIMIT_ERROR | typeof NO_RUNTIME_ACCESS_ERROR
+      typeof NO_RUNTIME_ACCESS_ERROR
     >(`${agentHarnessHost}/agent-sessions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -365,15 +359,15 @@ export const agentHarnessServiceClient = {
    * out (`sent`) or waits in the session's queue (`queued`).
    */
   control(sessionId: string, request: ControlRequest) {
-    return fetchWithToken<
-      ControlResponse,
-      typeof AI_USAGE_LIMIT_ERROR | typeof NO_RUNTIME_ACCESS_ERROR
-    >(`${agentHarnessHost}/agent-sessions/${sessionId}/control`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(request),
-      errorResponseHandler: sessionAiError,
-    });
+    return fetchWithToken<ControlResponse, typeof NO_RUNTIME_ACCESS_ERROR>(
+      `${agentHarnessHost}/agent-sessions/${sessionId}/control`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(request),
+        errorResponseHandler: sessionAiError,
+      }
+    );
   },
 
   /** The actions waiting to dispatch in this session, oldest first. */
@@ -634,7 +628,7 @@ export const agentHarnessServiceClient = {
   reportAppConnected(sessionId: string, appSlug: string) {
     return fetchWithToken<
       Record<string, never>,
-      typeof AI_USAGE_LIMIT_ERROR | typeof NO_RUNTIME_ACCESS_ERROR
+      typeof NO_RUNTIME_ACCESS_ERROR
     >(`${agentHarnessHost}/agent-sessions/${sessionId}/app-connections`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

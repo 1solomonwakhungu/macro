@@ -1,4 +1,3 @@
-import { AI_USAGE_LIMIT_ERROR } from '@app/lib/service-clients/ai-usage-limit';
 import { throwOnErr } from '@core/util/result';
 import { scheduledActionClient } from '@service-scheduled-action/client';
 import { ResultAsync } from 'neverthrow';
@@ -67,18 +66,4 @@ test('other refusals keep their own messages', async () => {
   expect(
     await toastText(new Response('invalid routine task', { status: 422 }))
   ).toBe('HTTP error! status: 422');
-  fetch.mockResolvedValueOnce(
-    Response.json(
-      { code: 'ai_allowance_exhausted', error: 'Usage blocked' },
-      { status: 402 }
-    )
-  );
-  const result = await scheduledActionClient.runNow({ scheduleId: 'schedule' });
-  expect(result._unsafeUnwrapErr()).toEqual([
-    {
-      code: AI_USAGE_LIMIT_ERROR,
-      reason: 'ai_allowance_exhausted',
-      message: 'Usage blocked',
-    },
-  ]);
 });

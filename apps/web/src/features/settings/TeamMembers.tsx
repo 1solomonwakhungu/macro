@@ -1,7 +1,6 @@
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { SearchBar } from '@app/components/view-shell/SearchBar';
 import { agentCreatorContent } from '@app/features/agent-creator/agent-creator-content';
-import { isUpgrade } from '@app/features/paywall/plans';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
@@ -19,35 +18,26 @@ import { debouncedDependent } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { fuzzyFilter } from '@core/util/fuzzy';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import {
-  useAiBillingSummaryQuery,
-  useSubscriptionStatusQuery,
-} from '@queries/auth';
 import { useComputersQuery } from '@queries/computers/computers';
-import { queryReadyGate } from '@queries/gate';
 import {
   useDeleteTeamInviteMutation,
   useResendTeamInviteMutation,
   useTeamInvitesQuery,
 } from '@queries/team/invites';
-import {
-  useRemoveUserFromTeamMutation,
-  useSetTeamMemberPlanMutation,
-} from '@queries/team/members';
+import { useRemoveUserFromTeamMutation } from '@queries/team/members';
 import {
   usePatchTeamMutation,
   useToggleAutoJoinDomainMutation,
   useToggleNonAdminInvitesMutation,
 } from '@queries/team/teams';
 import { useRemoveTeamAgentMutation } from '@queries/team-agents/team-agents';
-import type { PaidPlan } from '@service-auth/ai-billing-types';
 import type { Team as TeamSummary } from '@service-auth/generated/schemas/team';
 import type { TeamInviteDetails } from '@service-auth/generated/schemas/teamInviteDetails';
 import type { TeamMember } from '@service-auth/generated/schemas/teamMember';
 import { TeamRole } from '@service-auth/generated/schemas/teamRole';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { Key } from '@solid-primitives/keyed';
-import { Button, ConfirmDialog, confirmDialog, ToggleSwitch } from '@ui';
+import { Button, ConfirmDialog, ToggleSwitch } from '@ui';
 import { ResultAsync } from 'neverthrow';
 import {
   createEffect,
@@ -63,7 +53,6 @@ import { TeamAgentRow } from './components/team-agent-row';
 import { TeamInviteRow } from './components/team-invite-row';
 import { TeamMemberRow } from './components/team-member-row';
 import { teamAgentComputer, teamAgentSetupStep } from './core/team-agent-setup';
-import { raiseEndsTrial, seatRaiseConfirmation } from './plan-raise';
 import {
   SettingsCard,
   SettingsPage,
@@ -94,19 +83,10 @@ import {
   type RemovalLock,
   type RoleLock,
   roleName,
-  seatPlanName,
   type TeamAgentMenuProps,
   type TeamMemberMenuProps,
 } from './views/shared/team-member-menu';
 import { TeamAgentMenu, TeamMemberMenu } from './views/team-member-menu';
-
-/**
- * The plan a member's seat is billed at. Until the generated `TeamMember`
- * schema carries `plan`, read it defensively; every seat starts on Pro.
- */
-function memberPlan(member: TeamMember): PaidPlan {
-  return (member as TeamMember & { plan?: PaidPlan }).plan ?? 'premium';
-}
 
 /** A person's ⋯: a menu on desktop, a sheet on touch, as Machines does. */
 function MemberMenu(props: TeamMemberMenuProps) {
@@ -130,29 +110,9 @@ function MemberName(props: { memberId: string }) {
   return <span class="font-medium">{displayName()}</span>;
 }
 
-/** What seats a roster shows, on teams billed per seat. */
-export type TeamRosterSeats = {
-  /** The team bills annually, where Pro isn't sold. */
-  annual: boolean;
-  /** Pending seat changes by member, as the team read returns them. */
-  scheduled: Record<string, { plan: PaidPlan }> | null | undefined;
-  /** A seat move is in flight; every plan menu waits for it. */
-  pending: boolean;
-  /** The subscription's next renewal, when known. */
-  renewalDate?: string;
-  /** The subscription is in its free trial, which its first seat above Pro
-   * ends. */
-  trialing: boolean;
-  /** Every seat's plan on the team, including rows a filter hides. */
-  seatPlans: readonly PaidPlan[];
-  /** Applies a move the viewer has confirmed. */
-  onChange: (member: TeamMember, plan: PaidPlan) => void;
-};
-
 /**
  * Members' person rows: each person's summary line and the ⋯ the viewer can
- * change them from, with the confirmation before a removal. The live page
- * wires it to the team's queries; Billing Lab drives it with fixtures.
+ * change them from, with the confirmation before a removal.
  */
 export function TeamMemberRoster(props: {
   /** People to list, in order, already filtered. */
@@ -160,8 +120,6 @@ export function TeamMemberRoster(props: {
   viewerId: string | undefined;
   viewerRole: TeamRole | undefined;
   isOwner: boolean;
-  /** Seat plans, on teams billed per seat; absent on a free team. */
-  seats?: TeamRosterSeats;
   onRoleChange: (member: TeamMember, role: TeamRole) => void;
   crm: {
     manage: boolean;
@@ -177,25 +135,11 @@ export function TeamMemberRoster(props: {
 
   const crmAccessOf = (member: TeamMember) =>
     hasCrmAccess(member, props.crm.access);
-  // The cheaper plan a seat moves to at renewal, if one is scheduled.
-  const pendingDowngradeOf = (member: TeamMember): PaidPlan | undefined => {
-    const scheduled = props.seats?.scheduled?.[member.user_id]?.plan;
-    if (!scheduled || !isUpgrade(scheduled, memberPlan(member))) return;
-    return scheduled;
-  };
 
-  // One muted line under the name: role, seat plan, and only what differs
-  // from the usual (a Max seat dropping to Pro, CRM access turned off).
+  // One muted line under the name: role, and CRM access when turned off.
   const memberSummary = (member: TeamMember) => {
-    const plan = memberPlan(member);
     return [
       roleName(member.role),
-      props.seats && seatPlanName(plan),
-      isAdminOrOwner() &&
-        pendingDowngradeOf(member) &&
-        t('teamMembers.planAtRenewal', {
-          plan: seatPlanName(pendingDowngradeOf(member) ?? plan),
-        }),
       props.crm.manage && !crmAccessOf(member) && t('crm.memberAccessOff'),
     ]
       .filter(Boolean)
@@ -209,36 +153,6 @@ export function TeamMemberRoster(props: {
   const removalLockOf = (member: TeamMember): RemovalLock | undefined => {
     if (canRemoveTeamMember(props.viewerId, props.viewerRole, member)) return;
     return member.role === TeamRole.owner ? 'owner' : 'self';
-  };
-
-  // Raising a seat charges the team's card at once, so it asks first; a
-  // lower plan waits for renewal and shows as pending with Keep, so it
-  // doesn't.
-  const changeSeat = async (member: TeamMember, plan: PaidPlan) => {
-    const seats = props.seats;
-    if (!seats) return;
-
-    const from = memberPlan(member);
-    if (isUpgrade(from, plan)) {
-      const confirmed = await confirmDialog(
-        seatRaiseConfirmation({
-          name: memberName(member),
-          self: member.user_id === props.viewerId,
-          from,
-          to: plan,
-          interval: seats.annual ? 'year' : 'month',
-          renewalDate: seats.renewalDate,
-          endsTrial: raiseEndsTrial({
-            trialing: seats.trialing,
-            to: plan,
-            seatPlans: seats.seatPlans,
-          }),
-        })
-      );
-      if (!confirmed) return;
-    }
-
-    seats.onChange(member, plan);
   };
 
   const confirmRemoval = async () => {
@@ -268,13 +182,6 @@ export function TeamMemberRoster(props: {
                 <MemberMenu
                   name={memberName(member())}
                   email={memberEmail(member())}
-                  plan={props.seats ? memberPlan(member()) : undefined}
-                  annual={props.seats?.annual ?? false}
-                  pendingDowngrade={pendingDowngradeOf(member()) !== undefined}
-                  planPending={props.seats?.pending ?? false}
-                  onPlanChange={(plan) =>
-                    fireAndForget(changeSeat(member(), plan), 'team-settings')
-                  }
                   role={member().role}
                   roleLock={roleLockOf(member())}
                   onRoleChange={(role) => props.onRoleChange(member(), role)}
@@ -454,67 +361,6 @@ export function TeamMembers(props: { team: TeamSummary }) {
     toggleNonAdminInvitesMutation.mutate({ teamId: props.team.id });
   };
 
-  // Seat plans only exist on teams billed per seat: enterprise teams, and
-  // paying teams, whose shared credits and overage are billed to the owner.
-  // The team API does not expose its subscription, so a paying team is
-  // recognised from the viewer's billing position: a paid tier whose payer is
-  // the team owner and whose seat count spans more than one member (a free-team
-  // owner with a personal subscription is billed for exactly one seat). A
-  // paying team of one therefore shows no seat menu; its owner moves their own
-  // seat from Billing.
-  const billingSummary = useAiBillingSummaryQuery();
-  const showSeatPlans = () => {
-    const team = teamQuery.data?.team;
-    if (!team) return false;
-    if (team.enterprise) return true;
-    return (
-      billingSummary.isSuccess &&
-      billingSummary.data.tier !== 'free' &&
-      billingSummary.data.payer === team.owner_id &&
-      billingSummary.data.seats > 1
-    );
-  };
-  // An annual team has no Pro seats. Admins read how it bills from the
-  // subscription status; until that answers, every plan is listed and the
-  // server refuses one that isn't sold.
-  const subscriptionStatus = useSubscriptionStatusQuery({
-    enabled: () => showSeatPlans() && isAdminOrOwner(),
-  });
-  const annualTeam = () =>
-    queryReadyGate(subscriptionStatus)
-      ? subscriptionStatus.data.interval === 'year'
-      : false;
-  const setMemberPlanMutation = useSetTeamMemberPlanMutation();
-  // Seat moves read and rewrite the subscription's item quantities, so only
-  // one may be in flight per team: every plan menu waits while one runs.
-  const planMovePending = () => setMemberPlanMutation.isPending;
-  const rosterSeats = (): TeamRosterSeats | undefined => {
-    if (!showSeatPlans()) return;
-    return {
-      annual: annualTeam(),
-      scheduled: teamQuery.data?.scheduled_seat_plans,
-      // The confirmation before a raise names the renewal and whether it
-      // ends a trial, so plans wait for the subscription status.
-      pending: planMovePending() || subscriptionStatus.isLoading,
-      renewalDate: queryReadyGate(subscriptionStatus)
-        ? (subscriptionStatus.data.renewalDate ?? undefined)
-        : undefined,
-      trialing: queryReadyGate(subscriptionStatus)
-        ? !!subscriptionStatus.data.trialEnd
-        : false,
-      seatPlans: members().map(memberPlan),
-      onChange: (member, plan) => {
-        if (!props.team.id) return;
-        setMemberPlanMutation.mutate({
-          teamId: props.team.id,
-          userId: member.user_id,
-          plan,
-          from: memberPlan(member),
-        });
-      },
-    };
-  };
-
   const handleRemoveAgent = () => {
     const agent = agentToRemove();
     if (!props.team.id || !agent) return;
@@ -599,31 +445,6 @@ export function TeamMembers(props: { team: TeamSummary }) {
           </Show>
 
           <Show
-            when={
-              teamQuery.isSuccess &&
-              showSeatPlans() &&
-              isAdminOrOwner() &&
-              !teamQuery.data?.team.enterprise &&
-              // A successful team response omits this field only on lookup failure.
-              teamQuery.data?.scheduled_seat_plans == null
-            }
-          >
-            <div
-              class="flex items-center gap-2 text-xs text-ink-muted"
-              role="status"
-            >
-              <span>Couldn't load scheduled plan changes.</span>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => teamQuery.refetch()}
-              >
-                Try again
-              </Button>
-            </div>
-          </Show>
-
-          <Show
             when={!teamQuery.isLoading}
             fallback={
               <SettingsCard>
@@ -650,7 +471,6 @@ export function TeamMembers(props: { team: TeamSummary }) {
                   viewerId={userId()}
                   viewerRole={currentUserRole()}
                   isOwner={isOwner()}
-                  seats={rosterSeats()}
                   onRoleChange={(member, role) => {
                     if (!props.team.id) return;
                     patchTeamMutation.mutate({

@@ -748,8 +748,6 @@ export default {
     tabAppearance: 'Utseende',
     tabNotifications: 'Aviseringar',
     tabShortcuts: 'Kortkommandon',
-    tabUsage: 'Användning',
-    tabBilling: 'Fakturering',
     tabDownloads: 'Nedladdningar',
     tabIosApp: 'iOS-app',
     tabAndroidApp: 'Android-app',

@@ -19,25 +19,14 @@ import {
 const PROVIDER_OF = (m: TModel) => MODEL_PROVIDER[m];
 
 describe('modelsForPlan / defaultModelForPlan', () => {
-  it('gives paid users every picker model and an Anthropic-smart default', () => {
-    const paid = modelsForPlan(true);
-    expect(paid).toEqual(PAID_MODELS);
-    expect(paid).toEqual(Object.values(Model));
-    expect(DEFAULT_MODEL).toBe(Model.sonnet55);
-    expect(defaultModelForPlan(true)).toBe(DEFAULT_MODEL);
-  });
-
-  it('gives free users only the free model, defaulted to it', () => {
-    const free = modelsForPlan(false);
-    expect(free).toEqual([FREE_DEFAULT_MODEL]);
-    expect(FREE_DEFAULT_MODEL).toBe(Model.gemini4Hydrogen);
-    expect(free).not.toContain(Model.haiku55);
-    expect(defaultModelForPlan(false)).toBe(FREE_DEFAULT_MODEL);
-    // The premium models are *not* in a free user's selectable set.
-    expect(free).not.toContain(Model.sonnet55);
-    expect(free).not.toContain(Model.opus55);
-    expect(free).not.toContain(Model.gpt62Sol);
-    expect(free).not.toContain(Model.gpt6Astra);
+  it('unlocks every picker model and uses the default model regardless of plan flag', () => {
+    for (const hasPaid of [true, false]) {
+      const models = modelsForPlan(hasPaid);
+      expect(models).toEqual(PAID_MODELS);
+      expect(models).toEqual(Object.values(Model));
+      expect(DEFAULT_MODEL).toBe(Model.sonnet55);
+      expect(defaultModelForPlan(hasPaid)).toBe(DEFAULT_MODEL);
+    }
   });
 
   it('offers only the current Anthropic generation', () => {
@@ -100,12 +89,12 @@ describe('parseModel', () => {
 });
 
 describe('alternateProviderModel', () => {
-  it('does not offer a paid fallback when the free provider fails', () => {
+  it('offers an alternate provider model when the current provider fails', () => {
     expect(
       alternateProviderModel(Model.gemini4Hydrogen, {
         candidates: modelsForPlan(false),
       })
-    ).toBeUndefined();
+    ).toBe(Model.sonnet55);
   });
 
   it('always suggests a model from a different provider than the current one', () => {

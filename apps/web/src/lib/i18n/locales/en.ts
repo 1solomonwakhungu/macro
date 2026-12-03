@@ -34,7 +34,6 @@ import mobile from './en/mobile';
 import nav from './en/nav';
 import notificationsInbox from './en/notifications-inbox';
 import passwords from './en/passwords';
-import planRaise from './en/plan-raise';
 import promptBlock from './en/prompt-block';
 import routineDrafts from './en/routine-drafts';
 import routineFilters from './en/routine-filters';
@@ -44,7 +43,6 @@ import routinesList from './en/routines-list';
 import runtimeSharing from './en/runtime-sharing';
 import searchOperators from './en/search-operators';
 import searchResults from './en/search-results';
-import settingsBilling from './en/settings-billing';
 import settingsDownloads from './en/settings-downloads';
 import settingsEmail from './en/settings-email';
 import settingsLanguage from './en/settings-language';
@@ -56,7 +54,6 @@ import suggestions from './en/suggestions';
 import tabs from './en/tabs';
 import taskDates from './en/task-dates';
 import teamAgents from './en/team-agents';
-import teamJoin from './en/team-join';
 import teamMembers from './en/team-members';
 import teammateSidebar from './en/teammate-sidebar';
 import timeTracking from './en/time-tracking';
@@ -111,9 +108,7 @@ export default {
   routineFilters,
   routineMenu,
   routineSuggestions,
-  planRaise,
   routinesList,
-  settingsBilling,
   settingsEmail,
   runtimeSharing,
   searchOperators,
@@ -127,7 +122,6 @@ export default {
   tabs,
   taskDates,
   teamAgents,
-  teamJoin,
   teamMembers,
   teammateSidebar,
   timeTracking,

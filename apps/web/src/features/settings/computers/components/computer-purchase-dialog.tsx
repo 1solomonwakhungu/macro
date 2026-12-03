@@ -50,7 +50,6 @@ export function ComputerPurchaseStep(props: {
   onEdit?: () => void;
   onClose: () => void;
   onRetry: () => void;
-  onBilling: () => void;
   onConfirm: (name: string | undefined) => void;
 }) {
   const nameId = createUniqueId();
@@ -128,10 +127,6 @@ export function ComputerPurchaseStep(props: {
                   />
                 </div>
 
-                <p class="text-xs text-ink-muted">
-                  {t('computers.includedWithPlan')}
-                </p>
-
                 <Switch>
                   <Match when={props.noRoom}>
                     <FailureNotice>{t('computers.noRoom')}</FailureNotice>
@@ -174,11 +169,6 @@ export function ComputerPurchaseStep(props: {
             </Button>
           }
         >
-          <Match when={props.failure?.remedy === 'billing'}>
-            <Button type="button" variant="primary" onClick={props.onBilling}>
-              {t('computers.trialBillingAction')}
-            </Button>
-          </Match>
           <Match when={props.failure?.remedy === 'retry'}>
             <Button
               type="button"

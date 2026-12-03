@@ -24,9 +24,6 @@ import {
   isAddInboxDialogOpen,
 } from '@app/features/inbox/AddInboxDialog';
 import { MacroMcpSetupModal } from '@app/features/integrations/mcp-setup/MacroMcpSetupModal';
-import { AiUsageLimitDialog } from '@app/features/paywall/AiUsageLimitDialog';
-import { observeAiUsageLimitMutations } from '@app/features/paywall/ai-usage-limit-handling';
-import { observeRoutineLimitMutations } from '@app/features/paywall/routine-limit-handling';
 import { MobileSettingsProvider } from '@app/features/settings/context/mobile-settings';
 import { NativeShareSheet } from '@app/features/sharing/native-share-sheet/NativeShareSheet';
 import { StatusBanner } from '@app/features/system-status/components/StatusBanner';
@@ -45,13 +42,11 @@ import {
 } from '@components/app/sidebarVisibility';
 import { useIsAuthenticated } from '@core/auth';
 import { UserCardDrawer } from '@core/component/UserCardDrawer';
-import { useAiUsageLimitState } from '@core/constant/AiUsageLimitState';
 import {
   enableCalendarTimeZoneSetting,
   enableTimeTracking,
   enableWhatsappLinked,
 } from '@core/constant/featureFlags';
-import { usePaywallState } from '@core/constant/PaywallState';
 import { attachGlobalDOMScope } from '@core/hotkey/hotkeys';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -65,7 +60,6 @@ import {
   isDesktopPlatform,
 } from '@core/util/platform';
 import { useDesktopZoom } from '@macro/tauri/zoom';
-import { queryClient } from '@queries/client';
 import { useLocation } from '@solidjs/router';
 import { cn } from '@ui';
 import {
@@ -100,10 +94,6 @@ const StarterDatabase = lazy(async () => {
 
 // Modals and mobile-only surfaces stay out of the entry chunk; each one
 // renders inside a Suspense boundary and loads when it first mounts.
-const Paywall = lazyNamed(
-  () => import('@app/features/paywall/Paywall'),
-  'Paywall'
-);
 const WhatsAppHistoryImportPrompt = lazyNamed(
   () =>
     import('@app/features/whatsapp-linked/components/history-import-prompt'),
@@ -141,18 +131,13 @@ function hasOpened(opened: () => boolean) {
 }
 
 /**
- * The frame every page renders in: the macOS title bar, dialogs that can open
- * anywhere (the paywall reads mobile settings), and the page itself. App chrome lives in `AppChrome`, inside the
+ * The frame every page renders in: the macOS title bar, mobile settings,
+ * and the page itself. App chrome lives in `AppChrome`, inside the
  * routes that show it.
  */
 export function RootFrame(props: ParentProps) {
   const hasOverlayTitleBar = detectOverlayTitleBar();
-  const { paywallOpen, showPaywall } = usePaywallState();
-  const { usageLimitOpen } = useAiUsageLimitState();
   const location = useLocation();
-
-  onCleanup(observeAiUsageLimitMutations(queryClient));
-  onCleanup(observeRoutineLimitMutations(queryClient));
 
   useAppSquishHandlers();
   // Here rather than in GlobalShortcuts so zoom also works on the pages that
@@ -178,10 +163,6 @@ export function RootFrame(props: ParentProps) {
 
   onMount(() => {
     onCleanup(installRowPress());
-    if (sessionStorage.getItem('showUpgradeModal') === 'true') {
-      showPaywall();
-      sessionStorage.removeItem('showUpgradeModal');
-    }
   });
 
   mountGlobalFocusListener();
@@ -200,14 +181,6 @@ export function RootFrame(props: ParentProps) {
           <DesktopTitleBar />
         </Show>
         <BundleUpdateProgressBar />
-        <Show when={paywallOpen()}>
-          <Suspense>
-            <Paywall />
-          </Suspense>
-        </Show>
-        <Show when={usageLimitOpen()}>
-          <AiUsageLimitDialog />
-        </Show>
         <div class="min-h-0 flex-1 flex flex-col">
           {/* Route loading must not detach the frame. Routes draw their own
                 loading state, so the frame adds none. */}

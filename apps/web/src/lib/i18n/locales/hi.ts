@@ -738,8 +738,6 @@ export default {
     tabAppearance: 'दिखावट',
     tabNotifications: 'सूचनाएं',
     tabShortcuts: 'कीबोर्ड शॉर्टकट',
-    tabUsage: 'इस्तेमाल',
-    tabBilling: 'बिलिंग',
     tabDownloads: 'डाउनलोड',
     tabIosApp: 'iOS ऐप',
     tabAndroidApp: 'Android ऐप',

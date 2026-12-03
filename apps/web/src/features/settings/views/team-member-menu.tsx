@@ -13,8 +13,6 @@ import {
   removalLockReason,
   roleLockReason,
   roleName,
-  seatPlanName,
-  seatPlanOptions,
   type TeamAgentMenuProps,
   type TeamMemberMenuProps,
 } from './shared/team-member-menu';
@@ -73,17 +71,11 @@ function Choice(props: {
 }
 
 /**
- * A person's seat plan, role, CRM access and Remove, behind their ⋯. Each
+ * A person's role, CRM access and Remove, behind their ⋯. Each
  * section is a `Dropdown.Group`: the menu draws one divider between groups,
  * so a section needs no separator of its own.
  */
 export function TeamMemberMenu(props: TeamMemberMenuProps) {
-  const choosePlan = (value: string) => {
-    const option = seatPlanOptions(props.annual).find(
-      (plan) => plan.value === value
-    );
-    if (option && option.value !== props.plan) props.onPlanChange(option.value);
-  };
   const chooseRole = (value: string) => {
     const role = ASSIGNABLE_ROLES.find((choice) => choice === value);
     if (role && role !== props.role) props.onRoleChange(role);
@@ -93,35 +85,6 @@ export function TeamMemberMenu(props: TeamMemberMenuProps) {
     <Dropdown placement="bottom-end">
       <MenuTrigger name={props.name} />
       <Dropdown.Content class="min-w-60 max-w-80">
-        <Show when={props.plan}>
-          {(plan) => (
-            <Dropdown.Group>
-              <Dropdown.GroupLabel>{t('teamMembers.plan')}</Dropdown.GroupLabel>
-              <Dropdown.RadioGroup value={plan()} onChange={choosePlan}>
-                <For each={seatPlanOptions(props.annual)}>
-                  {(option) => (
-                    <Choice
-                      value={option.value}
-                      label={option.label}
-                      description={option.description}
-                      disabled={props.planPending}
-                    />
-                  )}
-                </For>
-              </Dropdown.RadioGroup>
-              <Show when={props.pendingDowngrade}>
-                <Dropdown.Item
-                  disabled={props.planPending}
-                  onSelect={() => props.onPlanChange(plan())}
-                >
-                  {t('teamMembers.keepPlan', {
-                    plan: seatPlanName(plan()),
-                  })}
-                </Dropdown.Item>
-              </Show>
-            </Dropdown.Group>
-          )}
-        </Show>
         <Dropdown.Group>
           <Dropdown.GroupLabel>{t('teamMembers.role')}</Dropdown.GroupLabel>
           <Show

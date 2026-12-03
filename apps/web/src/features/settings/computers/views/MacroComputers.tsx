@@ -38,8 +38,6 @@ import { ReleaseComputerDialog } from '../components/release-computer-dialog';
 import {
   canTogglePower,
   computerFailureMessage,
-  type OfferFailure,
-  offerFailure,
 } from '../core/computer-display';
 import { hasReadings } from '../core/computer-usage';
 import {
@@ -50,19 +48,6 @@ import { useTeamComputers } from '../primitives/team-computers';
 import { ClaudeSignInDialog } from './claude-sign-in-dialog';
 import { type AfterPurchase, ComputerBuyFlow } from './computer-buy-flow';
 import type { SetupStepId } from './computer-setup-dialog';
-
-/**
- * The offers failed for a reason Billing settles: a trial, or no paid plan.
- * The buy row says so instead of offering a dialog that would say the same.
- */
-export function offerBlockedByPlan(offers: {
-  isError: boolean;
-  error: unknown;
-}): OfferFailure | undefined {
-  if (!offers.isError) return undefined;
-  const failure = offerFailure(offers.error);
-  return failure.remedy === 'billing' ? failure : undefined;
-}
 
 /**
  * A team's call to get a computer: one row like the others, with the

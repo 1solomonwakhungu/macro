@@ -721,8 +721,6 @@ export default {
     tabAppearance: 'Giao diện',
     tabNotifications: 'Thông báo',
     tabShortcuts: 'Phím tắt',
-    tabUsage: 'Mức sử dụng',
-    tabBilling: 'Thanh toán',
     tabDownloads: 'Tải xuống',
     tabIosApp: 'Ứng dụng iOS',
     tabAndroidApp: 'Ứng dụng Android',

@@ -19,8 +19,6 @@ export default {
   tabAppearance: 'Appearance',
   tabNotifications: 'Notifications',
   tabShortcuts: 'Keyboard shortcuts',
-  tabUsage: 'Usage',
-  tabBilling: 'Billing',
   tabDownloads: 'Downloads',
   tabIosApp: 'iOS App',
   tabAndroidApp: 'Android App',

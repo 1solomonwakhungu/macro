@@ -26,7 +26,7 @@ export function computerSpecs(computer: ComputerStatus): string {
 }
 
 /**
- * "4 vCPU · 8 GB · 100 GB · Included with your plan": the computer on sale
+ * "4 vCPU · 8 GB · 100 GB · Ready to launch": the computer specs
  * in one line, or Sold out.
  */
 export function offerLine(offer: ComputerOffer): string {
@@ -183,20 +183,15 @@ export function computerFailureMessage(
   if (!(error instanceof ThrownResultError)) return fallback;
   return (
     match(error.errors[0]?.code)
-      .with('TEAM_ON_TRIAL', () => t('computers.trialBlocked'))
       .with('PURCHASE_CONFLICT', () => t('computers.errorPurchaseConflict'))
       .with('SALES_UNAVAILABLE', () => t('computers.errorSalesUnavailable'))
       .with('COMPUTERS_UNAVAILABLE', () =>
         t('computers.errorComputersUnavailable')
       )
       .with('NAME_MISMATCH', () => t('computers.errorNameMismatch'))
-      .with('NO_PAID_PLAN', () => t('computers.noPaidPlan'))
       .with('ROLLOUT_DISABLED', () => t('computers.rolloutDisabled'))
       // A 403 without ROLLOUT_DISABLED's code: the caller lacks the right.
       .with('FORBIDDEN', () => t('computers.errorForbidden'))
-      .with('BILLING_PROVIDER_FAILED', () =>
-        t('computers.errorBillingProvider')
-      )
       .with('TIMED_OUT', () => t('computers.errorTimedOut'))
       .with('NETWORK_ERROR', () => t('computers.errorNetwork'))
       .otherwise(() => fallback)
@@ -206,38 +201,25 @@ export function computerFailureMessage(
 /** Why the offer could not load, and what gets the team past it. */
 export type OfferFailure = {
   message: string;
-  /** Billing for a plan problem, a retry for a transient one, else nothing. */
-  remedy: 'billing' | 'retry' | 'none';
+  /** A retry for a transient problem, else nothing. */
+  remedy: 'retry' | 'none';
 };
 
 /**
- * What to tell a team whose offer request failed. Plan problems (a trial,
- * no paid plan) end in Billing; a missing rollout ends nowhere; everything
- * else is worth a retry, named when the cause is known.
+ * What to tell a team whose offer request failed. A missing rollout ends
+ * nowhere; everything else is worth a retry, named when the cause is known.
  */
 export function offerFailure(error: unknown): OfferFailure {
   const code =
     error instanceof ThrownResultError ? error.errors[0]?.code : undefined;
   return match(code)
     .returnType<OfferFailure>()
-    .with('TEAM_ON_TRIAL', () => ({
-      message: t('computers.trialBlocked'),
-      remedy: 'billing',
-    }))
-    .with('NO_PAID_PLAN', () => ({
-      message: t('computers.noPaidPlan'),
-      remedy: 'billing',
-    }))
     .with('ROLLOUT_DISABLED', () => ({
       message: t('computers.rolloutDisabled'),
       remedy: 'none',
     }))
     .with('COMPUTERS_UNAVAILABLE', () => ({
       message: t('computers.errorComputersUnavailable'),
-      remedy: 'retry',
-    }))
-    .with('BILLING_PROVIDER_FAILED', () => ({
-      message: t('computers.errorBillingProvider'),
       remedy: 'retry',
     }))
     .with('TIMED_OUT', () => ({

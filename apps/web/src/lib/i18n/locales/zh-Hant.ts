@@ -706,8 +706,6 @@ export default {
     tabAppearance: '外觀',
     tabNotifications: '通知',
     tabShortcuts: '鍵盤快速鍵',
-    tabUsage: '用量',
-    tabBilling: '帳單',
     tabDownloads: '下載',
     tabIosApp: 'iOS 應用程式',
     tabAndroidApp: 'Android 應用程式',

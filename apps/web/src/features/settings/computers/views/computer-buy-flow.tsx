@@ -1,5 +1,4 @@
 import { t } from '@app/lib/i18n';
-import { useSettingsState } from '@core/constant/SettingsState';
 import { useUserId } from '@core/context/user';
 import { getDisplayNameParts, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -120,7 +119,6 @@ export function ComputerBuyFlow(props: {
   const offer = useComputerOfferQuery(() => props.open && !props.computerId);
   const { computers } = useTeamComputers();
   const harnesses = useHarnessesQuery();
-  const settings = useSettingsState();
   const [boughtId, setBoughtId] = createSignal<string>();
   const buyer = useBuyComputer({
     onBought: ({ computerId }) => {
@@ -233,12 +231,6 @@ export function ComputerBuyFlow(props: {
     return state.kind === 'no_room' ? state.at : undefined;
   };
 
-  // Billing is where a trial ends or a plan starts; the dialog is done.
-  const openBilling = () => {
-    close();
-    settings.openSettings('Billing');
-  };
-
   // The open dialog shows this computer's progress; no notice says it again.
   createEffect(() => {
     const id = computerId();
@@ -323,7 +315,6 @@ export function ComputerBuyFlow(props: {
                   onRetry={() =>
                     fireAndForget(offer.refetch(), 'macro-computers')
                   }
-                  onBilling={openBilling}
                   onConfirm={(computerName) =>
                     fireAndForget(buyer.buy(computerName), 'macro-computers')
                   }

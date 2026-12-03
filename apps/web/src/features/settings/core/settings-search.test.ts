@@ -146,21 +146,21 @@ describe('individual settings search', () => {
     expect(search('xyz123')).toEqual([]);
   });
   it('finds a page by its translated label and by its English label', () => {
-    const billing = SETTINGS_TAB_GROUPS.flatMap((group) => group.items).find(
-      (item) => item.tab === 'Billing'
+    const appearance = SETTINGS_TAB_GROUPS.flatMap((group) => group.items).find(
+      (item) => item.tab === 'Appearance'
     );
-    if (!billing) throw new Error('Billing tab missing');
+    if (!appearance) throw new Error('Appearance tab missing');
     const groups = [
       {
         id: 'personal',
         label: '個人',
-        items: [{ ...billing, label: '請求', englishLabel: 'Billing' }],
+        items: [{ ...appearance, label: '外観', englishLabel: 'Appearance' }],
       },
     ];
-    expect(searchSettings(groups, '請求')[0]).toMatchObject({
-      tab: 'Billing',
-      title: '請求',
+    expect(searchSettings(groups, '外観')[0]).toMatchObject({
+      tab: 'Appearance',
+      title: '外観',
     });
-    expect(searchSettings(groups, 'billing')[0]?.tab).toBe('Billing');
+    expect(searchSettings(groups, 'appearance')[0]?.tab).toBe('Appearance');
   });
 });

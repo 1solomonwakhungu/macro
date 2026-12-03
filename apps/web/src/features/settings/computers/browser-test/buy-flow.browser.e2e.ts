@@ -536,51 +536,6 @@ test('a failed setup says why, offers Retry, and carries on after it', async ({
   ).toBeVisible();
 });
 
-test('a team without a paid plan is told so and sent to Billing', async ({
-  page,
-}) => {
-  let calls = 0;
-  await openBuyFlow(page, (route) => {
-    calls++;
-    return json(route, 422, { message: 'the team has no active subscription' });
-  });
-  const alert = dialog(page).getByRole('alert');
-  await expect(alert).toBeVisible();
-  await shoot(page, 'error-no-plan');
-  await expect(alert).toHaveText(
-    'Computers need a paid Macro plan. Your team does not have one yet.'
-  );
-  // A 422 is final: no retries, and no retry offered.
-  expect(calls).toBe(1);
-  await expect(dialog(page).getByRole('button', { name: 'Retry' })).toHaveCount(
-    0
-  );
-  await dialog(page).getByRole('button', { name: 'Go to Billing' }).click();
-  expect(
-    await page.evaluate(() => window.computerFixture.settingsOpened())
-  ).toBe('Billing');
-});
-
-test('a trialing team is told computers come after the trial', async ({
-  page,
-}) => {
-  await openBuyFlow(page, (route) =>
-    json(route, 403, {
-      message: 'Computers are available on paid plans.',
-      code: 'team_on_trial',
-    })
-  );
-  const alert = dialog(page).getByRole('alert');
-  await expect(alert).toBeVisible();
-  await shoot(page, 'error-trial');
-  await expect(alert).toHaveText(
-    'Computers can be added once your trial ends and your team is on a paid plan.'
-  );
-  await expect(
-    dialog(page).getByRole('button', { name: 'Go to Billing' })
-  ).toBeVisible();
-});
-
 test('an account outside the rollout is told computers are not available to it', async ({
   page,
 }) => {
@@ -595,14 +550,11 @@ test('an account outside the rollout is told computers are not available to it',
   );
 });
 
-test('computers being unavailable, and a billing provider failure, each read as what they are', async ({
-  page,
-}) => {
-  let status = 503;
+test('computers being unavailable reads as what it is', async ({ page }) => {
   let calls = 0;
   await openBuyFlow(page, (route) => {
     calls++;
-    return json(route, status, { message: 'upstream' });
+    return json(route, 503, { message: 'upstream' });
   });
   const alert = dialog(page).getByRole('alert');
   await expect(alert).toHaveText(
@@ -611,13 +563,6 @@ test('computers being unavailable, and a billing provider failure, each read as 
   await shoot(page, 'error-unavailable');
   // One retry on a 5xx, never more.
   expect(calls).toBe(2);
-
-  status = 502;
-  await dialog(page).getByRole('button', { name: 'Retry' }).click();
-  await expect(alert).toHaveText(
-    "Couldn't check your team's plan. Try again in a moment."
-  );
-  await shoot(page, 'error-provider');
 });
 
 test('a dropped connection says so and Retry loads the computer', async ({

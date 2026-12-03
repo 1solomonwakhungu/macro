@@ -22,7 +22,6 @@
  * they already handle while the GET is in flight.
  */
 
-import { handleAiUsageLimitError } from '@app/features/paywall/ai-usage-limit-handling';
 import { analytics } from '@app/lib/analytics';
 import { AgentSession } from '@core/agent-session/AgentSession';
 import {
@@ -240,7 +239,6 @@ export function startPendingSession(
       createWithFallback()
         .then(async (result) => {
           if (result.isErr()) {
-            handleAiUsageLimitError(result.error);
             fail(
               result.error.map((error) => error.message).join(' ') ||
                 'The agent session could not be created.'

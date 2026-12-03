@@ -97,21 +97,19 @@ export const PAID_MODELS: readonly TModel[] = Object.values(Model);
  */
 export const DATABASE_MODEL: TModel = FREE_DEFAULT_MODEL;
 
-/** The default model for a user given their paid entitlement. */
-export function defaultModelForPlan(hasPaidAccess: boolean): TModel {
-  return hasPaidAccess ? DEFAULT_MODEL : FREE_DEFAULT_MODEL;
+/** The default model (all models are unlocked without plan gating). */
+export function defaultModelForPlan(_hasPaidAccess = true): TModel {
+  return DEFAULT_MODEL;
 }
 
-/** The selectable models for a user given their paid entitlement. */
-export function modelsForPlan(hasPaidAccess: boolean): readonly TModel[] {
-  return hasPaidAccess ? PAID_MODELS : FREE_MODELS;
+/** The selectable models (all models are unlocked without plan gating). */
+export function modelsForPlan(_hasPaidAccess = true): readonly TModel[] {
+  return PAID_MODELS;
 }
 
-/** {@link DATABASE_MODEL} when the plan includes it, else the plan's default. */
-export function databaseModelForPlan(hasPaidAccess: boolean): TModel {
-  return modelsForPlan(hasPaidAccess).includes(DATABASE_MODEL)
-    ? DATABASE_MODEL
-    : defaultModelForPlan(hasPaidAccess);
+/** {@link DATABASE_MODEL} when available, else the default model. */
+export function databaseModelForPlan(_hasPaidAccess = true): TModel {
+  return PAID_MODELS.includes(DATABASE_MODEL) ? DATABASE_MODEL : DEFAULT_MODEL;
 }
 
 /** Provider serving each model — mirrors the backend `provider` field. */

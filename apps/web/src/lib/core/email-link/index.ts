@@ -5,7 +5,6 @@ import {
   openDesktopAuthSession,
 } from '@core/auth/native-auth';
 import { toast } from '@core/component/Toast/Toast';
-import { PaywallKey, usePaywallState } from '@core/constant/PaywallState';
 import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import { formatDate, formatTime } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -69,7 +68,6 @@ export function useEmailLinksStatus() {
 }
 
 type EmailInitError =
-  | { tag: 'PaymentRequired' }
   /** The email link has already been initialized*/
   | { tag: 'AlreadyInitialized' }
   /** No Gmail grant to provision from — scope declined at consent or grant removed. */
@@ -122,8 +120,6 @@ function initEmailLink(args?: {
     emailClient.init({ linkId: args?.linkId, forceShare: args?.forceShare })
   ).andThen((initResult) => {
     if (initResult.isErr()) {
-      if (isPaymentRequired(initResult.error))
-        return err<string, EmailInitError>({ tag: 'PaymentRequired' });
       const conflict = initResult.error.find(
         (e) => e.code === SHARED_INBOX_CONFLICT_CODE
       );
@@ -233,17 +229,6 @@ export function initAndStartEmailSync() {
 }
 
 /**
- * The backend gates additional inboxes behind a paid subscription and answers
- * `POST /link/gmail` with 402 when the user isn't entitled. The auth client maps
- * that to a `PAYMENT_REQUIRED` error code; the add-inbox flow surfaces the
- * paywall instead of a generic failure so the backend stays the source of truth
- * on entitlement.
- */
-function isPaymentRequired(errors: ReadonlyArray<{ code: string }>): boolean {
-  return errors.some((error) => error.code === 'PAYMENT_REQUIRED');
-}
-
-/**
  * The backend answers `POST /link/gmail` and `/link/outlook` with 429 when the
  * user already has as many connect attempts pending as they may. Starting a
  * connect releases that provider's attempts that never came back, so the
@@ -304,7 +289,6 @@ export function useAddInboxFlow() {
   const initGmailLink = useInitGmailLink();
   const initOutlookLink = useInitOutlookLink();
   const { query, initEmailLink } = useEmailLinks();
-  const { showPaywall } = usePaywallState();
 
   const completeNativeLink = async (
     linkId: string,
@@ -317,10 +301,6 @@ export function useAddInboxFlow() {
         announceLinkedInbox(connectedLinkId, addition);
       },
       async (error) => {
-        if (error.tag === 'PaymentRequired') {
-          showPaywall(PaywallKey.MULTI_INBOX);
-          return;
-        }
         if (error.tag === 'AlreadyInitialized') {
           await query.refetch();
           announceAlreadyConnected(addition?.provider);
@@ -380,10 +360,6 @@ export function useAddInboxFlow() {
       reconnectLinkId
     );
     if (result.isErr()) {
-      if (isPaymentRequired(result.error)) {
-        showPaywall(PaywallKey.MULTI_INBOX);
-        return;
-      }
       const pending = findTooManyPendingLinks(result.error);
       if (pending) {
         announceTooManyPendingLinks(pending.retryAt);
@@ -480,10 +456,6 @@ export function useAddInboxFlow() {
         return;
       }
       window.location.href = authorizationUrl;
-      return;
-    }
-    if (isPaymentRequired(result.error)) {
-      showPaywall(PaywallKey.MULTI_INBOX);
       return;
     }
     const pending = findTooManyPendingLinks(result.error);

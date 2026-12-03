@@ -804,8 +804,6 @@ export default {
     tabAppearance: 'Оформление',
     tabNotifications: 'Уведомления',
     tabShortcuts: 'Сочетания клавиш',
-    tabUsage: 'Использование',
-    tabBilling: 'Оплата',
     tabDownloads: 'Загрузки',
     tabIosApp: 'Приложение для iOS',
     tabAndroidApp: 'Приложение для Android',

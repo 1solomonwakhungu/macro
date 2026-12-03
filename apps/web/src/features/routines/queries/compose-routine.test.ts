@@ -12,9 +12,6 @@ const draftRoutine = vi.hoisted(() => vi.fn());
 vi.mock('@service-scheduled-action/client', () => ({
   scheduledActionClient: { draftRoutine },
 }));
-vi.mock('@app/features/paywall/ai-usage-limit-handling', () => ({
-  handleAiUsageLimitError: () => false,
-}));
 vi.mock('@core/constant/allBlocks', () => ({
   blockNameToDefaultFile: () => 'New routine',
 }));
@@ -121,7 +118,7 @@ describe('composeRoutine', () => {
     );
   });
 
-  it('says when the request was too large, timed out or hit the usage limit', async () => {
+  it('says when the request was too large or timed out', async () => {
     const generic = 'Couldn’t draft that routine. Please try again.';
     draftRoutine.mockResolvedValueOnce(
       err([{ code: 'PAYLOAD_TOO_LARGE', message: 'Request too large' }])
@@ -131,21 +128,10 @@ describe('composeRoutine', () => {
       err([{ code: 'TIMEOUT', message: 'Request timed out' }])
     );
     const timedOut = await composeRoutine(BUG_REPORTS, context);
-    draftRoutine.mockResolvedValueOnce(
-      err([
-        {
-          code: 'AI_USAGE_LIMIT',
-          reason: 'ai_free_allowance_exhausted',
-          message: 'You’ve used this month’s free AI.',
-        },
-      ])
-    );
-    const limited = await composeRoutine(BUG_REPORTS, context);
 
     expect(tooLarge).toMatch(/too large/);
     expect(timedOut).toMatch(/took too long/);
     expect(new Set([tooLarge, timedOut, generic]).size).toBe(3);
-    expect(limited).toBe('You’ve used this month’s free AI.');
   });
 
   it('sends the draft again when its connection drops, and opens that draft', async () => {

@@ -15,11 +15,9 @@ export type ModelOption = { id: TModel; available: boolean };
 
 type ModelSelectorProps = {
   selectedModel?: TModel;
-  /** Per-model availability. Defaults to all models available. */
+  /** Models to list. Defaults to all models. */
   models?: ModelOption[];
   onSelect: (model: TModel) => void;
-  /** Called when an unavailable model is clicked (e.g. to open the paywall). */
-  onLocked?: (model: TModel) => void;
   /** Collapse the trigger to just the provider icon (narrow inputs). */
   compact?: boolean;
 };
@@ -53,7 +51,6 @@ export function ModelSelector(props: ModelSelectorProps) {
       id: option.id,
       label: MODEL_PRETTYNAME[option.id],
       description: MODEL_DESCRIPTION[option.id],
-      locked: !option.available,
     }));
 
   return (
@@ -62,9 +59,6 @@ export function ModelSelector(props: ModelSelectorProps) {
       options={options()}
       onSelect={(id) => {
         if (isModel(id)) props.onSelect(id);
-      }}
-      onLocked={(id) => {
-        if (isModel(id)) props.onLocked?.(id);
       }}
       compact={props.compact || isMobile()}
       ariaLabel={`Choose model, ${MODEL_PRETTYNAME[model()]}`}

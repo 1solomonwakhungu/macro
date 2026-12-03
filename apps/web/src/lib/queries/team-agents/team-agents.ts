@@ -11,7 +11,6 @@ import {
 } from '@service-auth/team-agents';
 import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
-import { invalidateAiBillingSummary } from '../auth';
 import { userNameCache } from '../auth/user-name-cache-runtime';
 import { queryClient } from '../client';
 import { computerKeys } from '../computers/keys';
@@ -118,7 +117,6 @@ async function invalidateAfterAgentChange(teamId: string) {
     invalidateTeam(teamId),
     queryClient.invalidateQueries({ queryKey: computerKeys.list.queryKey }),
     invalidateHarnesses(),
-    invalidateAiBillingSummary(),
   ]);
 }
 

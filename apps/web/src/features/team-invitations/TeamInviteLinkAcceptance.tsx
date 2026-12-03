@@ -1,6 +1,5 @@
 import { usePending } from '@app/observability/flow';
 import { toast } from '@core/component/Toast/Toast';
-import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode } from '@core/util/result';
 import {
   useJoinTeamByInviteLinkMutation,
@@ -8,8 +7,7 @@ import {
 } from '@queries/team/invite-link';
 import { useOwnCurrentTeamQuery } from '@queries/team/teams';
 import { useNavigate } from '@solidjs/router';
-import { createSignal, Match, Show, Switch } from 'solid-js';
-import { confirmJoiningTeam } from './confirm-join-team';
+import { Match, Show, Switch } from 'solid-js';
 import { InviteAction, InviteLoading, InviteMessage } from './invite-card';
 
 /**
@@ -48,19 +46,10 @@ export function TeamInviteLinkAcceptance(props: { token: string }) {
       navigate('/', { replace: true });
     },
   });
-  // Asking first reads billing and may open a dialog; a second click in the
-  // meantime opens no second dialog and sends no second join.
-  const [confirming, setConfirming] = createSignal(false);
-  const joining = () => confirming() || joinMutation.isPending;
-  const join = async () => {
+  const joining = () => joinMutation.isPending;
+  const join = () => {
     if (joining()) return;
-    setConfirming(true);
-    try {
-      if (!(await confirmJoiningTeam(teamName()))) return;
-      joinMutation.mutate({ token: props.token });
-    } finally {
-      setConfirming(false);
-    }
+    joinMutation.mutate({ token: props.token });
   };
   const linkGone = () =>
     thrownResultErrorHasCode(teamQuery.error, 'NOT_FOUND') ||
@@ -122,7 +111,7 @@ export function TeamInviteLinkAcceptance(props: { token: string }) {
             label="Join Team"
             pending={joining()}
             disabled={joining()}
-            onClick={() => fireAndForget(join(), 'team-invite')}
+            onClick={join}
           />
           <Show when={joinMutation.isError}>
             <p class="text-sm text-failure-ink" role="alert">

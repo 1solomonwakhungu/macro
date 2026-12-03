@@ -30,10 +30,6 @@ import {
   isCurrentQueryAccount,
   mutationQueryAccount,
 } from '../auth/account-scope';
-import {
-  invalidateAiBillingSummary,
-  invalidateSubscriptionStatus,
-} from '../auth/ai-billing';
 import { useQueryAccount } from '../auth/use-query-account';
 import { invalidateUserInfo } from '../auth/user-info';
 import { queryClient } from '../client';
@@ -186,8 +182,6 @@ export function invalidateUserTeams() {
 export function invalidateAfterJoiningTeam() {
   invalidateUserTeams();
   fireAndForget(invalidateUserInfo(), 'team-join');
-  fireAndForget(invalidateAiBillingSummary(), 'team-join');
-  fireAndForget(invalidateSubscriptionStatus(), 'team-join');
 }
 
 export function invalidateTeam(teamId: string) {

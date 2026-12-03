@@ -6,9 +6,8 @@ import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
-import { useHasPaidAccess } from '@core/auth/license';
 import { useBlockId } from '@core/block';
-import { defaultModelForPlan } from '@core/component/AI/constant';
+import { DEFAULT_MODEL } from '@core/component/AI/constant';
 import { chatAttachmentMentionToMarkdown } from '@core/component/AI/util/chatAttachmentMention';
 import { toast } from '@core/component/Toast/Toast';
 import {
@@ -72,7 +71,6 @@ export function RoutineDetail(props: {
   const layout = useSplitLayout();
   const panel = useSplitPanelOrThrow();
   const userId = useUserId();
-  const hasPaidAccess = useHasPaidAccess();
   const sharing = useFeatureFlag(enableRoutineSharing);
   const appearanceFlag = useFeatureFlag(enableEntityAppearance);
   const back = () => {
@@ -197,7 +195,7 @@ export function RoutineDetail(props: {
             {(entity) => <EntityAppearanceMenu entity={entity()} />}
           </Show>
         }
-        defaultModel={defaultModelForPlan(hasPaidAccess())}
+        defaultModel={DEFAULT_MODEL}
         decisionsEnabled
         initialTab={props.initialTab}
         onBack={back}

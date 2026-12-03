@@ -1,7 +1,5 @@
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import type { AccountDeletionReason } from '@app/lib/analytics/app-events';
-import { usePending } from '@app/observability/flow';
-import { useHasPaidAccess } from '@core/auth';
 import { useLogout } from '@core/auth/logout';
 import { toast } from '@core/component/Toast/Toast';
 import { UserIcon } from '@core/component/UserIcon';
@@ -10,9 +8,7 @@ import {
   blockNameToMimeTypes,
 } from '@core/constant/allBlocks';
 import { ENABLE_PROFILE_PICTURES } from '@core/constant/featureFlags';
-import { useSettingsState } from '@core/constant/SettingsState';
 import { staticFileIdEndpoint } from '@core/constant/servers';
-import { useSettingsTabAvailable } from '@core/constant/settingsTabsConfig';
 import { useEmail, useUserId } from '@core/context/user';
 import {
   type ProfilePictureItem,
@@ -29,7 +25,6 @@ import TrashIcon from '@icon/system/regular/trash.svg';
 import IconUpload from '@icon/system/regular/upload-simple.svg?component-solid';
 import WarningIcon from '@icon/system/regular/warning.svg';
 import WarningCircleIcon from '@icon/system/regular/warning-circle.svg';
-import { useAiBillingSummaryQuery } from '@queries/auth';
 import {
   invalidateOwnUserName,
   useOwnUserName,
@@ -53,8 +48,6 @@ import {
   buildAccountDeletionFeedbackPayload,
   performAccountDeletion,
 } from './account-deletion-feedback';
-import { CurrentPlanCard } from './components/current-plan-card';
-import { resolvePlanTier } from './core/billing-state';
 import {
   SettingsCard,
   SettingsPage,
@@ -278,33 +271,12 @@ function ProfilePictureRow(props: { userId: string }) {
   );
 }
 
-function AccountPlanCard() {
-  const { openSettings } = useSettingsState();
-  const hasPaid = useHasPaidAccess();
-  const summary = useAiBillingSummaryQuery();
-  usePending('settings.plan', () => summary.isLoading);
-  // Wait for the summary before falling back to the license, so a Max plan
-  // doesn't flash as Pro while it loads.
-  const tier = () =>
-    summary.isFetching && !summary.isSuccess
-      ? undefined
-      : resolvePlanTier(
-          summary.isSuccess ? summary.data.tier : undefined,
-          hasPaid()
-        );
-
-  return (
-    <CurrentPlanCard tier={tier()} onOpen={() => openSettings('Billing')} />
-  );
-}
-
 // Not accessible if user is not authenticated
 export function Account() {
   const analytics = useAnalytics();
   const email = useEmail();
   const userId = useUserId();
   const logout = useLogout();
-  const isSettingsTabAvailable = useSettingsTabAvailable();
   const [showDeleteModal, setShowDeleteModal] = createSignal<boolean>(false);
   const [showDeleteConfirmModal, setShowDeleteConfirmModal] =
     createSignal<boolean>(false);
@@ -445,11 +417,6 @@ export function Account() {
         </SettingsCard>
       </SettingsSection>
 
-      <Show when={isSettingsTabAvailable('Billing')}>
-        <AccountPlanCard />
-      </Show>
-
-      {/* A bare card like the plan card above, so the two match in height. */}
       <SettingsCard>
         <SettingsRow
           label="Log out"

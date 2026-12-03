@@ -1,5 +1,3 @@
-import { handleAiUsageLimitError } from '@app/features/paywall/ai-usage-limit-handling';
-import { isAiUsageLimitError } from '@app/lib/service-clients/ai-usage-limit';
 import type { ResultError } from '@core/util/result';
 import { sleep } from '@core/util/sleep';
 import { Telemetry } from '@macro-inc/observability';
@@ -68,8 +66,6 @@ export function requestFailure(
   errors: ResultError<string>[],
   failure: string
 ): string {
-  const usageLimit = errors.find(isAiUsageLimitError);
-  if (usageLimit) return usageLimit.message;
   if (errors.some((error) => error.code === 'PAYLOAD_TOO_LARGE')) {
     return TOO_LARGE;
   }
@@ -114,7 +110,6 @@ export async function requestDraft(
       span.setAttr('routine.draft.outcome', 'request_failed');
       span.setAttr('routine.draft.error', response.error[0]?.code ?? 'unknown');
       span.error('Routine draft request failed');
-      handleAiUsageLimitError(response.error);
       return requestFailure(response.error, failure);
     }
     span.setAttr('routine.draft.outcome', response.value.outcome);

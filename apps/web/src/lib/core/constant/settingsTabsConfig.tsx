@@ -6,12 +6,10 @@ import BuildingsIcon from '@icon/system/regular/buildings.svg';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
 import RoutineIcon from '@icon/system/regular/clock-clockwise.svg';
 import CpuIcon from '@icon/system/regular/cpu.svg';
-import CreditCardIcon from '@icon/system/regular/credit-card.svg';
 import DesktopIcon from '@icon/system/regular/desktop.svg';
 import MobileIcon from '@icon/system/regular/device-mobile-speaker.svg';
 import DownloadIcon from '@icon/system/regular/download-simple.svg';
 import EmailIcon from '@icon/system/regular/envelope-simple.svg';
-import GaugeIcon from '@icon/system/regular/gauge.svg';
 import HardDrivesIcon from '@icon/system/regular/hard-drives.svg';
 import KeyIcon from '@icon/system/regular/key.svg';
 import KeyboardIcon from '@icon/system/regular/keyboard.svg';
@@ -226,16 +224,6 @@ export const SETTINGS_TAB_GROUPS: SettingsTabGroup[] = [
         icon: KeyboardIcon,
         keywords: ['keyboard', 'hotkey', 'keybinding'],
       }),
-      tabItem('tabUsage', {
-        tab: 'Usage',
-        icon: GaugeIcon,
-        keywords: ['ai', 'limit', 'credits', 'reload', 'usage'],
-      }),
-      tabItem('tabBilling', {
-        tab: 'Billing',
-        icon: CreditCardIcon,
-        keywords: ['payment', 'subscription', 'invoice', 'plan'],
-      }),
       tabItem('tabDownloads', {
         tab: 'Downloads',
         icon: DownloadIcon,
@@ -345,9 +333,6 @@ const SETTINGS_TAB_SLUGS: Record<SettingsTab, string> = {
   'API Keys': 'api-keys',
   'Account Managers': 'account-managers',
   Notifications: 'notifications',
-  Usage: 'usage',
-  Billing: 'billing',
-  Subscription: 'subscription',
   Organization: 'organization',
   Appearance: 'appearance',
   Mobile: 'mobile',
@@ -391,6 +376,9 @@ SETTINGS_SLUG_TO_TAB.set('team-connections', 'Connected');
  */
 const LEGACY_APP_SLUGS = new Set(['mobile-app', 'desktop-app']);
 
+/** Removed billing/usage slugs fall back cleanly to Account. */
+const LEGACY_ACCOUNT_SLUGS = new Set(['billing', 'usage', 'subscription']);
+
 /** The URL slug for a settings tab (e.g. `Connected` → `connections`). */
 export const settingsTabToSlug = (tab: SettingsTab): string =>
   SETTINGS_TAB_SLUGS[tab];
@@ -402,6 +390,9 @@ export const settingsSlugToTab = (
   if (!slug) return undefined;
   if (LEGACY_APP_SLUGS.has(slug)) {
     return isPlatform('web') ? 'Downloads' : 'Native App';
+  }
+  if (LEGACY_ACCOUNT_SLUGS.has(slug)) {
+    return 'Account';
   }
   return SETTINGS_SLUG_TO_TAB.get(slug);
 };
@@ -420,8 +411,6 @@ export const useSettingsTabAvailable = () => {
       case 'Appearance':
       case 'Account':
       case 'Notifications':
-      case 'Usage':
-      case 'Billing':
         return true;
       case 'Email':
         return ENABLE_EMAIL;

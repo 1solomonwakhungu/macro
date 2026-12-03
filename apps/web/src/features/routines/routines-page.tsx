@@ -9,8 +9,7 @@ import {
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { openInNewTab } from '@components/app/tab-layout/open-in-new-tab';
-import { useHasPaidAccess } from '@core/auth/license';
-import { defaultModelForPlan } from '@core/component/AI/constant';
+import { DEFAULT_MODEL } from '@core/component/AI/constant';
 import { toast } from '@core/component/Toast/Toast';
 import { enableRoutineStarterTemplates } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
@@ -71,7 +70,6 @@ function RoutinesContent() {
     openInNewTab: (id) => openInNewTab(() => open(id)),
   });
   const starterTemplates = useFeatureFlag(enableRoutineStarterTemplates);
-  const hasPaidAccess = useHasPaidAccess();
   const catalog = useRoutineCatalog();
   const discover = useRoutinesDiscover();
   /** New routine: describe it, pick a template, or start fresh. */
@@ -86,7 +84,7 @@ function RoutinesContent() {
   function startFrom(template: RoutineTemplate) {
     startRoutineDraft(
       newRoutineDraft(template, {
-        defaultModel: defaultModelForPlan(hasPaidAccess()),
+        defaultModel: DEFAULT_MODEL,
         codeSteps: true,
       })
     );

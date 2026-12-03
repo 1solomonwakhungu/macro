@@ -699,8 +699,6 @@ export default {
     tabAppearance: '外观',
     tabNotifications: '通知',
     tabShortcuts: '键盘快捷键',
-    tabUsage: '用量',
-    tabBilling: '账单',
     tabDownloads: '下载',
     tabIosApp: 'iOS 应用',
     tabAndroidApp: 'Android 应用',
