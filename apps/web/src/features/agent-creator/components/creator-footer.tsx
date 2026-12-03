@@ -5,9 +5,8 @@ import { Show } from 'solid-js';
 import { CREATOR_STEPS, type CreatorStep, stepNumber } from '../core/steps';
 
 /**
- * The creator's footer: how the agent is paid for and the step, then Back
- * and the step's action (Next, or Add agent on the last step). The action
- * submits the creator's form.
+ * The creator's footer: the step, then Back and the step's action (Next, or
+ * Add agent on the last step). The action submits the creator's form.
  */
 export function CreatorFooter(props: {
   step: CreatorStep;
@@ -22,9 +21,6 @@ export function CreatorFooter(props: {
   return (
     <div class="flex items-center justify-between gap-3">
       <div class="flex min-w-0 flex-col">
-        <span class="text-sm font-medium text-ink">
-          {t('agentCreator.payAsItWorks')}
-        </span>
         <Show when={props.showStep}>
           <span class="text-xs text-ink-muted">
             {t('agentCreator.stepOf', {

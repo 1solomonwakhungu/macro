@@ -3,8 +3,8 @@
 ## What it is
 
 Agent teammates: the page Invite Agent opens (Settings → Members, the settings
-sidebar) to add one. It names the agent, confirms its computer and what it
-costs, and hands over to the new agent's DM, where its setup shows
+sidebar) to add one. It names the agent, confirms its computer, and hands over
+to the new agent's DM, where its setup shows
 (`features/settings/views/team-agent-dm-status.tsx`).
 
 ## Start here
@@ -38,9 +38,8 @@ costs, and hands over to the new agent's DM, where its setup shows
   as a static file; a failure stays on Face with Retry or going on without a
   picture, never a silent drop. The server refuses a picture that isn't
   `https://`.
-- Agents get the one computer on sale (`GET /team/computers/offer`); Add sends no size.
-- Computers are free for now: Confirm prices model usage only and names no
-  computer price. Never put a rate constant here.
+- Agents get the available computer offer (`GET /team/computers/offer`); Add sends no size.
+- Never show billing, pricing, or rate constants in the creator.
 
 ## Checks
 

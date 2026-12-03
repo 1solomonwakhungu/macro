@@ -75,19 +75,19 @@ export default {
   railNoComputer: 'No computer',
   railMore: { one: '{{count}} more', other: '{{count}} more' },
   railFewer: 'Show fewer',
-  connectClaudeTitle: 'Connect {{name}} to your Claude plan',
+  connectClaudeTitle: 'Connect {{name}} to your Claude account',
   connectClaudeBody:
-    '{{name}} uses your Claude Pro or Max plan instead of Macro credits, starting with its next task.',
+    '{{name}} uses your Claude account instead of built-in AI, starting with its next task.',
   connectClaudeFootnote:
     "Only {{name}}'s computer keeps this sign-in. Revoke it any time in claude.ai settings.",
-  claudeSignedIn: '{{name}} now uses your Claude plan',
-  claudeCredits: 'Claude: Macro credits',
-  claudeSignedInState: 'Claude: your plan',
+  claudeSignedIn: '{{name}} now uses your Claude account',
+  claudeCredits: 'Claude: Built-in AI',
+  claudeSignedInState: 'Claude: your account',
   claudeExpired: 'Claude sign-in expired',
-  useCreditsTitle: 'Switch {{name}} to Macro credits?',
+  useCreditsTitle: 'Switch {{name}} to built-in AI?',
   useCreditsBody:
-    "{{name}} signs out of Claude and runs on your team's Macro credits.",
-  useCreditsFailed: "Couldn't switch {{name}} to Macro credits. Try again.",
+    '{{name}} signs out of Claude and runs on your configured AI provider.',
+  useCreditsFailed: "Couldn't switch {{name}} to built-in AI. Try again.",
   connections: 'Connections',
   connectionsTitle: 'Connections for {{name}}',
   connectionsIntro:

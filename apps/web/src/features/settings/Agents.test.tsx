@@ -1421,7 +1421,7 @@ describe('Agents', () => {
     expect(apiKeyMocks.remove).not.toHaveBeenCalled();
   });
 
-  it("removes an agent's saved API key, and locks the field on a free plan", async () => {
+  it("removes an agent's saved API key", async () => {
     agentMocks.query.data = [
       {
         bot: {
@@ -1463,7 +1463,7 @@ describe('Agents', () => {
     });
   });
 
-  it('locks the API key field when the plan does not include agent keys', () => {
+  it('keeps the API key field unlocked even when planAllows is false', () => {
     apiKeyMocks.query.data = { key: null, planAllows: false };
     agentMocks.query.data = [
       {
@@ -1489,15 +1489,17 @@ describe('Agents', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit Bug fixer' }));
     const dialog = screen.getByRole('region', { name: /^(New|Edit) agent$/ });
 
-    expect(within(dialog).queryByLabelText('Anthropic API key')).toBeNull();
     expect(
-      within(dialog).queryByRole('button', { name: 'Add key' })
-    ).toBeNull();
-    expect(
-      within(dialog).getByText(
+      within(dialog).queryByText(
         'Agent API keys are part of the Premium and Max plans.'
       )
-    ).toBeTruthy();
+    ).toBeNull();
+    const addKey = within(dialog).getByRole('button', { name: 'Add key' });
+    fireEvent.click(addKey);
+    const field = within(dialog).getByLabelText(
+      'Anthropic API key'
+    ) as HTMLInputElement;
+    expect(field.disabled).toBe(false);
   });
 
   it('offers Cursor and saves the model chosen from its dropdown', async () => {

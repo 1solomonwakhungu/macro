@@ -140,16 +140,15 @@ export function SalesCalculator(props: {
             </p>
             <p>
               <span>Macro</span>
-              <strong>{formatWholeUsd(result().macroCents)}/yr</strong>
+              <strong>Free</strong>
             </p>
           </div>
           <Show
             when={result().savedCents > 0}
             fallback={
               <p class="sales-calc-even">
-                Macro replaces all of it for{' '}
-                {formatWholeUsd(result().macroCents / seats() / 12)} a person
-                per month.
+                Select the tools your team pays for to estimate your yearly
+                savings with Macro.
               </p>
             }
           >

@@ -54,7 +54,7 @@ export const toolIcons: Record<
   superhuman: SuperhumanIcon,
 };
 
-/** Yearly cost of a team's current tools next to Macro's paid plan. */
+/** Yearly cost of a team's current tools replaced by Macro. */
 export function SavingsCalculator(
   props: { apps?: readonly ReplacementApp[] } = {}
 ) {
@@ -320,26 +320,19 @@ export function SavingsCalculator(
                 </div>
                 <div class="pricing-savings-macro" aria-live="polite">
                   <span>Macro</span>
-                  <span>{formatUsd(summary().macroCents)} per year</span>
+                  <span>Free</span>
                 </div>
               </>
             }
           >
             <div class="replacement-ledger-row">
-              <span>Macro cost</span>
-              <span aria-live="polite">
-                {formatUsd(summary().macroCents)}
-                <small> / year</small>
-              </span>
+              <span>Macro</span>
+              <span aria-live="polite">Free</span>
             </div>
             <div class="replacement-ledger-row replacement-savings">
-              <span>
-                {savings() >= 0
-                  ? 'Estimated savings'
-                  : 'Additional cost with Macro'}
-              </span>
+              <span>Estimated savings</span>
               <span class="replacement-ledger-total" aria-live="polite">
-                {formatUsd(Math.abs(savings()))}
+                {formatUsd(savings())}
                 <small> / year</small>
               </span>
             </div>

@@ -1,13 +1,13 @@
 /**
- * Shared per-seat prices for the pricing and tour savings calculators. Prices are stored as
+ * Shared per-seat prices for the tour and replacement savings calculators. Prices are stored as
  * published (cents per seat per month) and compared as yearly team totals.
  *
  * Competitor prices are their public per-seat rates billed annually (their
  * lowest advertised price), checked against each pricing page in October
  * 2026. Jira publishes a small-team per-user rate rather than an annual one.
- * Macro is compared at its Pro plan, a flat $40 per seat.
+ * Macro has no per-seat fee ($0).
  */
-export const MACRO_SEAT_CENTS = 4000;
+export const MACRO_SEAT_CENTS = 0;
 export const MAX_SEATS = 10_000;
 
 export const PRICES_CHECKED = 'October 2026';
@@ -153,7 +153,7 @@ export function parseSeats(value: string): number | null {
   return Math.min(MAX_SEATS, Math.max(1, seats));
 }
 
-/** Yearly cost of Macro's Pro plan for a team. */
+/** Yearly seat cost of Macro for a team ($0). */
 export function macroAnnualCost(seats: number): number {
   return seats * MACRO_SEAT_CENTS * 12;
 }

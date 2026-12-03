@@ -30,7 +30,7 @@ describe('savings calculator', () => {
     const monthly = 1000 + 1000 + 848 + 1099 + 700 + 700 + 2500 + 725 + 2500;
     expect(summarizeSavings(choices(), 5)).toEqual({
       toolsCents: monthly * 12 * 5,
-      macroCents: 4000 * 12 * 5,
+      macroCents: 0,
     });
   });
 
@@ -52,10 +52,10 @@ describe('savings calculator', () => {
     expect(summary.toolsCents).toBe((2000 + 1000 + 2500) * 12);
   });
 
-  it('charges Macro a flat $40 a seat at every team size', () => {
-    expect(macroAnnualCost(1)).toBe(4000 * 12);
-    expect(macroAnnualCost(5)).toBe(4000 * 12 * 5);
-    expect(macroAnnualCost(8)).toBe(4000 * 12 * 8);
+  it('has zero Macro per-seat cost at every team size', () => {
+    expect(macroAnnualCost(1)).toBe(0);
+    expect(macroAnnualCost(5)).toBe(0);
+    expect(macroAnnualCost(8)).toBe(0);
   });
 
   it('keeps seats a whole number between 1 and the maximum', () => {
@@ -89,7 +89,7 @@ it('uses higher comparison plans without changing entry-plan defaults', () => {
   expect(summarizeSavings(initialChoices('higher'), 5)).toEqual({
     toolsCents:
       (2000 + 1600 + 1556 + 2499 + 1200 + 9000 + 10000 + 1500 + 3300) * 12 * 5,
-    macroCents: 240000,
+    macroCents: 0,
   });
   expect(initialChoices().notion.planId).toBe('plus');
 });

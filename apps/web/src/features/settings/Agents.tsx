@@ -1057,13 +1057,8 @@ function AgentEditorPage(props: {
   const apiKeyData = () => (apiKey.isSuccess ? apiKey.data : undefined);
   const savedApiKey = () =>
     removingApiKey() ? undefined : (apiKeyData()?.key ?? undefined);
-  const apiKeyLocked = () => apiKeyData()?.planAllows === false;
   const apiKeyHelp = (provider: ApiKeyProvider) => {
     const saved = savedApiKey();
-    if (apiKeyLocked())
-      return saved
-        ? 'Agent API keys are part of the Premium and Max plans. This agent runs on Macro usage until you upgrade.'
-        : 'Agent API keys are part of the Premium and Max plans.';
     if (saved && saved.provider !== provider.id)
       return `The saved ${apiKeyProviderName(saved.provider)} key isn’t used with this model.`;
     return `Bills this agent’s usage to your ${provider.name} account instead of Macro. Leave it empty to run on Macro.`;
@@ -1087,23 +1082,19 @@ function AgentEditorPage(props: {
                   </span>
                 </div>
                 <p class="mt-0.5 text-xs text-ink-extra-muted">
-                  {apiKeyLocked()
-                    ? apiKeyHelp(provider())
-                    : 'Runs on Macro usage unless you add one.'}
+                  Runs on Macro usage unless you add one.
                 </p>
               </div>
-              <Show when={!apiKeyLocked()}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  class="shrink-0 text-ink"
-                  disabled={busy()}
-                  onClick={() => setApiKeyOpen(true)}
-                >
-                  Add key
-                </Button>
-              </Show>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                class="shrink-0 text-ink"
+                disabled={busy()}
+                onClick={() => setApiKeyOpen(true)}
+              >
+                Add key
+              </Button>
             </div>
           }
         >
@@ -1120,7 +1111,7 @@ function AgentEditorPage(props: {
                 class="flex-1"
                 prefix={provider().prefix}
                 saved={savedApiKey()?.provider === provider().id}
-                disabled={busy() || apiKeyLocked()}
+                disabled={busy()}
                 value={apiKeyDraft()}
                 onValueChange={setApiKeyDraft}
               />

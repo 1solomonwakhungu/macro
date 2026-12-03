@@ -577,9 +577,7 @@ Adding an agent teammate from Team → Members (its Invite Agent button,
 behind `enable-agent-teammates`; members see only Invite Human): the agent
 creator (`features/agent-creator`) as a DM-shaped draft with the teammate sidebar, Name with its
 required name and initial, the work-in-progress Face, Role and Personality
-steps with their presets, Confirm with the face, role, one computer and
-model-usage pricing (no computer price, no card), Back keeping what was filled, a declined card
-and no room in place, then the new agent's DM with its setup panel and chip
+steps with their presets, Confirm with the face, role, and one computer, Back keeping what was filled, no room in place, then the new agent's DM with its setup panel and chip
 until it runs, and a failed setup with Retry; its row's ⋯ and removal, no toast for its setup notifications, no Claude
 sign-in for anyone, and the DM status banner have a backend-free
 browser regression at desktop 1440 and phone 390 over a scripted auth
