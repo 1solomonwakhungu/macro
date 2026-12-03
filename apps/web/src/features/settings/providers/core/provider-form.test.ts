@@ -372,15 +372,12 @@ describe('payload building, custom args, and desktop sync', () => {
       existingActiveProvider: 'local-ollama',
     });
 
-    expect(Array.isArray(payload)).toBe(false);
-    if (!Array.isArray(payload)) {
-      // local-ollama is disabled, so activeProvider is cleared rather than failing validation.
-      expect(payload.activeProvider).toBeNull();
-      expect(payload.providers[0]?.apiKey).toBe('sk-fresh');
-      // Untouched sibling omits apiKey so macrod preserves any local key on disk.
-      expect(payload.providers[1]?.apiKey).toBeUndefined();
-      expect(payload.providers[1]?.clearApiKey).toBeUndefined();
-    }
+    // local-ollama is disabled, so activeProvider is cleared rather than failing validation.
+    expect(payload.activeProvider).toBeNull();
+    expect(payload.providers[0]?.apiKey).toBe('sk-fresh');
+    // Untouched sibling omits apiKey so macrod preserves any local key on disk.
+    expect(payload.providers[1]?.apiKey).toBeUndefined();
+    expect(payload.providers[1]?.clearApiKey).toBeUndefined();
   });
 
   it('merges desktop install status with backend ACP Registry entries and filters by search', () => {

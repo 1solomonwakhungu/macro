@@ -1,6 +1,6 @@
+import { modelSelection } from '@app/features/agents-view/core/model-selection';
 import type { ProviderInstanceView } from '@service-auth/providers-types';
 import { describe, expect, it } from 'vitest';
-import { modelSelection } from '@app/features/agents-view/core/model-selection';
 import {
   buildModelCatalog,
   type CatalogModelOption,

@@ -1,5 +1,4 @@
 import type {
-  MacrodProvidersSyncPayload,
   MacrodProviderSyncEntry,
   MacrodRegistryAgentStatus,
   MacrodRegistryListOutput,
@@ -259,6 +258,20 @@ export function apiProtocolDisplayLabel(protocol: ApiProtocol): string {
   }
 }
 
+const OPENAI_COMPATIBLE_HOSTS = [
+  'openrouter.ai',
+  'groq.com',
+  'together.xyz',
+  'fireworks.ai',
+  'deepseek.com',
+  'mistral.ai',
+  'api.x.ai',
+  'ollama',
+  'lmstudio',
+] as const;
+
+const OPENAI_COMPATIBLE_PORTS = new Set(['11434', '1234']);
+
 /**
  * Auto-suggest an API wire protocol from the base URL when recognizable,
  * falling back to the selected harness's natural default.
@@ -273,7 +286,6 @@ export function inferApiProtocol(
       const parsed = new URL(trimmed);
       const host = parsed.hostname.toLowerCase();
       const path = parsed.pathname.toLowerCase();
-      const port = parsed.port;
 
       if (host.includes('anthropic') || path.includes('/v1/messages')) {
         return 'anthropic';
@@ -294,17 +306,8 @@ export function inferApiProtocol(
           : 'openai-compatible';
       }
       if (
-        host.includes('openrouter.ai') ||
-        host.includes('groq.com') ||
-        host.includes('together.xyz') ||
-        host.includes('fireworks.ai') ||
-        host.includes('deepseek.com') ||
-        host.includes('mistral.ai') ||
-        host.includes('api.x.ai') ||
-        host.includes('ollama') ||
-        host.includes('lmstudio') ||
-        port === '11434' ||
-        port === '1234'
+        OPENAI_COMPATIBLE_HOSTS.some((needle) => host.includes(needle)) ||
+        OPENAI_COMPATIBLE_PORTS.has(parsed.port)
       ) {
         return 'openai-compatible';
       }
@@ -957,7 +960,10 @@ export function buildMacrodSyncPayload(
     clearApiKey?: boolean;
     existingActiveProvider?: string | null;
   } = {}
-): MacrodProvidersSyncPayload {
+): {
+  activeProvider: string | null;
+  providers: MacrodProviderSyncEntry[];
+} {
   const entries: MacrodProviderSyncEntry[] = instances.map((instance) => {
     const isTarget =
       options.updatedSlug !== undefined &&
