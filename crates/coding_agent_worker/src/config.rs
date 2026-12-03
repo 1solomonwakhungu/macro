@@ -48,6 +48,14 @@ pub struct Config {
     /// Whether a released macrod keeps itself up to date.
     #[serde(default)]
     pub update: UpdateSettings,
+    /// Active provider instance id from `[[providers]]`, when routing through
+    /// a configured provider.
+    #[serde(default)]
+    pub active_provider: Option<String>,
+    /// Multi-instance provider configurations (custom endpoints, API keys, and
+    /// selectable ACP harnesses).
+    #[serde(default)]
+    pub providers: Vec<crate::providers::ProviderInstanceConfig>,
 }
 
 /// Self-update preferences. `MACROD_NO_UPDATE=1` turns updating off too.

@@ -17,11 +17,15 @@ use rootcause::prelude::ResultExt as _;
 use serde::Serialize;
 use tokio::io::AsyncReadExt as _;
 
+use crate::acp_registry;
 use crate::config::{self, Config, ConfigLock, HarnessCredentials};
 use crate::daemon::Daemon;
 use crate::outbound::pairing::{ClaimStatus, PairingClient, machine_name};
 use crate::profiles::{ConfigSelection, ProfileName};
-use crate::tui::agent_catalog::{self, DetectedAgent, PathCommands};
+use crate::providers::{
+    self, ProviderError, ProviderInstanceConfig, ProvidersListOutput, ProvidersSyncPayload,
+};
+use crate::tui::agent_catalog::{self, CommandLookup, DetectedAgent, PathCommands};
 use crate::tui::config_form::{ConfigForm, Setting};
 
 #[cfg(test)]
@@ -44,6 +48,10 @@ pub struct ServiceOptions {
     pub agent: Option<String>,
     /// Workspace directory sessions run in; created when missing.
     pub workspace: Option<PathBuf>,
+    /// Configured provider instance id from `[[providers]]` to activate.
+    pub provider: Option<String>,
+    /// Path to a JSON file containing a `ProviderInstanceConfig`.
+    pub provider_json: Option<PathBuf>,
 }
 
 impl ServiceOptions {
@@ -62,6 +70,8 @@ enum Event {
         path: String,
         agent_id: Option<&'static str>,
         agent_name: Option<&'static str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        provider_id: Option<String>,
         workspace: String,
         paired: bool,
         web_url: String,
@@ -161,11 +171,40 @@ async fn start(selection: &ConfigSelection, options: &ServiceOptions) -> rootcau
 
     let config = Config::load(path)?;
     let commands = PathCommands::discover();
-    let agent = agent_catalog::detected_for(&config.harness, &commands);
+    let tools_root = acp_registry::default_tools_root().ok();
+    let active_provider = select_active_provider(&config, options)?;
+
+    let (resolved_provider, agent_id, agent_name, pending_install) = match &active_provider {
+        Some(provider) => {
+            let resolved =
+                providers::resolve_provider_harness(provider, &commands, tools_root.as_deref())?;
+            (
+                Some(resolved.harness),
+                resolved.agent_id,
+                resolved.agent_name,
+                resolved.pending_install,
+            )
+        }
+        None => {
+            let agent = agent_catalog::detected_for(&config.harness, &commands);
+            let pending = agent
+                .as_ref()
+                .and_then(DetectedAgent::pending_install)
+                .cloned();
+            (
+                None,
+                agent.as_ref().map(|agent| agent.kind.id()),
+                agent.as_ref().map(|agent| agent.name),
+                pending,
+            )
+        }
+    };
+
     emit(&Event::Config {
         path: path.display().to_string(),
-        agent_id: agent.as_ref().map(|agent| agent.kind.id()),
-        agent_name: agent.as_ref().map(|agent| agent.name),
+        agent_id,
+        agent_name,
+        provider_id: active_provider.as_ref().map(|provider| provider.id.clone()),
         workspace: config.workspace.path.display().to_string(),
         paired: config
             .credentials
@@ -174,7 +213,7 @@ async fn start(selection: &ConfigSelection, options: &ServiceOptions) -> rootcau
         web_url: config.macro_api.web_url.clone(),
     });
 
-    if let Some(install) = agent.as_ref().and_then(DetectedAgent::pending_install) {
+    if let Some(install) = pending_install {
         emit(&Event::InstallingAdapter {
             package: install.package,
         });
@@ -195,8 +234,12 @@ async fn start(selection: &ConfigSelection, options: &ServiceOptions) -> rootcau
         Some(credentials) => credentials,
         None => pair(selection, &config).await?,
     };
-    // Pairing persisted into the file; serve what is actually on disk.
-    let config = Config::load(path)?;
+    // Pairing persisted into the file; serve what is actually on disk, with
+    // the active provider's harness & resolved environment applied on top.
+    let mut config = Config::load(path)?;
+    if let Some(harness) = resolved_provider {
+        config.harness = harness;
+    }
     let harness_id = credentials.harness_id.to_string();
     let daemon = Daemon::start(config, credentials, path, None).await?;
     crate::update::log::startup(
@@ -208,6 +251,49 @@ async fn start(selection: &ConfigSelection, options: &ServiceOptions) -> rootcau
     );
     emit(&Event::Running { harness_id });
     Ok(daemon)
+}
+
+/// Pick the active provider instance from `--provider-json`, `--provider`, or
+/// `active_provider` in `macrod.toml`.
+pub(crate) fn select_active_provider(
+    config: &Config,
+    options: &ServiceOptions,
+) -> rootcause::Result<Option<ProviderInstanceConfig>> {
+    if let Some(json_path) = &options.provider_json {
+        let raw = std::fs::read_to_string(json_path).context(format!(
+            "failed to read provider JSON at {}",
+            json_path.display()
+        ))?;
+        let provider: ProviderInstanceConfig = serde_json::from_str(&raw)
+            .context(format!("invalid provider JSON at {}", json_path.display()))?;
+        provider.validate()?;
+        if !provider.enabled {
+            return Err(ProviderError::Disabled { id: provider.id }.into());
+        }
+        return Ok(Some(provider));
+    }
+
+    let requested_id = options
+        .provider
+        .as_deref()
+        .or(config.active_provider.as_deref());
+    let Some(id) = requested_id else {
+        return Ok(None);
+    };
+
+    let provider = config
+        .providers
+        .iter()
+        .find(|candidate| candidate.id == id)
+        .ok_or_else(|| ProviderError::NotFound { id: id.to_owned() })?;
+    provider.validate()?;
+    if !provider.enabled {
+        return Err(ProviderError::Disabled {
+            id: provider.id.clone(),
+        }
+        .into());
+    }
+    Ok(Some(provider.clone()))
 }
 
 /// Open one pairing and poll it to a claimed credential.
@@ -339,10 +425,12 @@ async fn stdin_closed(mut stdin: impl tokio::io::AsyncRead + Unpin, ignore_eof: 
     }
 }
 
-/// The `detect-agents` answer: installed agents in product-preference order.
+/// The `detect-agents` answer: installed agents in product-preference order,
+/// plus full T3-style diagnostics for every built-in preset.
 #[derive(Debug, Serialize)]
 struct DetectedAgents {
     agents: Vec<DetectedAgentReport>,
+    all_presets: Vec<PresetDiagnosticReport>,
 }
 
 /// One installed agent, as reported to an embedder.
@@ -358,10 +446,30 @@ struct DetectedAgentReport {
     needs_install: bool,
 }
 
+/// Diagnostic view of one built-in preset, installed or not.
+#[derive(Debug, Serialize)]
+struct PresetDiagnosticReport {
+    id: &'static str,
+    name: &'static str,
+    installed: bool,
+    missing: Vec<&'static str>,
+    binary_path: Option<String>,
+    note: Option<&'static str>,
+    needs_install: bool,
+    is_default: bool,
+    supports_custom_provider: bool,
+    launch_command: String,
+    launch_args: Vec<String>,
+}
+
 /// The ACP agents installed on this machine, as a JSON document.
 pub fn detect_agents_json() -> String {
     let commands = PathCommands::discover();
-    let agents = agent_catalog::discover(&commands)
+    detect_agents_json_with(&commands)
+}
+
+pub(crate) fn detect_agents_json_with(commands: &dyn CommandLookup) -> String {
+    let agents = agent_catalog::discover(commands)
         .into_iter()
         .map(|agent| DetectedAgentReport {
             id: agent.kind.id(),
@@ -370,7 +478,100 @@ pub fn detect_agents_json() -> String {
             needs_install: agent.pending_install().is_some(),
         })
         .collect();
-    serde_json::to_string(&DetectedAgents { agents }).expect("agent reports are plain data")
+    let all_presets = agent_catalog::inspect_presets(commands)
+        .into_iter()
+        .map(|preset| PresetDiagnosticReport {
+            id: preset.kind.id(),
+            name: preset.name,
+            installed: preset.installed,
+            missing: preset.missing,
+            binary_path: preset
+                .binary_path
+                .map(|path| path.to_string_lossy().into_owned()),
+            note: preset.note,
+            needs_install: preset.needs_install,
+            is_default: preset.is_default,
+            supports_custom_provider: preset.supports_custom_provider,
+            launch_command: preset.launch_command,
+            launch_args: preset.launch_args,
+        })
+        .collect();
+    serde_json::to_string(&DetectedAgents {
+        agents,
+        all_presets,
+    })
+    .expect("agent reports are plain data")
+}
+
+/// List configured providers from `macrod.toml` as redacted JSON.
+pub fn providers_list_json(
+    config: Option<PathBuf>,
+    profile: Option<ProfileName>,
+) -> rootcause::Result<String> {
+    let path = ConfigSelection::resolve(config, profile)?.path;
+    providers_list_json_at(&path)
+}
+
+pub(crate) fn providers_list_json_at(path: &Path) -> rootcause::Result<String> {
+    let output = if path.exists() {
+        let config = Config::load(path)?;
+        ProvidersListOutput {
+            active_provider: config.active_provider,
+            providers: config
+                .providers
+                .iter()
+                .map(ProviderInstanceConfig::summary)
+                .collect(),
+        }
+    } else {
+        ProvidersListOutput {
+            active_provider: None,
+            providers: Vec::new(),
+        }
+    };
+    Ok(serde_json::to_string(&output).expect("provider list is plain data"))
+}
+
+/// Persist `[[providers]]` and `active_provider` from a JSON stdin payload
+/// into `macrod.toml` (with 0600 permissions on Unix) and return the redacted
+/// JSON summary.
+pub fn providers_set_json(
+    config: Option<PathBuf>,
+    profile: Option<ProfileName>,
+    stdin_json: &str,
+) -> rootcause::Result<String> {
+    let path = ConfigSelection::resolve(config, profile)?.path;
+    providers_set_json_at(&path, stdin_json)
+}
+
+pub(crate) fn providers_set_json_at(path: &Path, stdin_json: &str) -> rootcause::Result<String> {
+    let payload: ProvidersSyncPayload =
+        serde_json::from_str(stdin_json).context("invalid providers JSON payload on stdin")?;
+
+    let (existing_active, existing_providers) = if path.exists() {
+        let existing = Config::load(path)?;
+        (existing.active_provider, existing.providers)
+    } else {
+        (None, Vec::new())
+    };
+
+    let (active_provider, providers) = providers::merge_and_validate_providers(
+        existing_active.as_deref(),
+        &existing_providers,
+        payload,
+    )?;
+
+    let mut form = ConfigForm::load_or_default(path)?;
+    form.set_providers(active_provider.as_deref(), &providers)?;
+
+    let output = ProvidersListOutput {
+        active_provider,
+        providers: providers
+            .iter()
+            .map(ProviderInstanceConfig::summary)
+            .collect(),
+    };
+    Ok(serde_json::to_string(&output).expect("provider list is plain data"))
 }
 
 /// The `inspect` answer: the service config's state, without running anything.
@@ -387,6 +588,8 @@ struct Inspection {
     agent_id: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     agent_name: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    active_provider: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     workspace: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -408,6 +611,7 @@ pub fn inspect_json(
         harness_id: None,
         agent_id: None,
         agent_name: None,
+        active_provider: None,
         workspace: None,
         web_url: None,
     };
@@ -425,6 +629,7 @@ pub fn inspect_json(
                     credentials.map(|credentials| credentials.harness_id.to_string());
                 inspection.agent_id = agent.as_ref().map(|agent| agent.kind.id());
                 inspection.agent_name = agent.as_ref().map(|agent| agent.name);
+                inspection.active_provider = config.active_provider;
                 inspection.workspace = Some(config.workspace.path.display().to_string());
                 inspection.web_url = Some(config.macro_api.web_url.clone());
             }

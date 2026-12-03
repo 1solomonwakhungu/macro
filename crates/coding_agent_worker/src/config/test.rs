@@ -249,3 +249,43 @@ fn native_sessions_open_in_the_background_by_default() {
     let config: Config = toml::from_str(EXAMPLE).expect("example config parses");
     assert!(!config.herdr.focus);
 }
+
+#[test]
+fn providers_table_parses_with_claude_code_default_and_shorthand_harness() {
+    let raw = format!(
+        r#"active_provider = "claude-proxy"
+{DEFAULT}
+
+[[providers]]
+id = "claude-proxy"
+display_name = "Claude Proxy"
+base_url = "https://proxy.example.com"
+api_key = "sk-test"
+
+[[providers]]
+id = "agy-custom"
+display_name = "Antigravity"
+harness = "antigravity"
+base_url = "https://gemini.example.com"
+"#
+    );
+    let config: Config = toml::from_str(&raw).expect("providers config parses");
+    assert_eq!(config.active_provider.as_deref(), Some("claude-proxy"));
+    assert_eq!(config.providers.len(), 2);
+    assert_eq!(
+        config.providers[0].harness,
+        crate::providers::HarnessKind::ClaudeCode
+    );
+    assert_eq!(
+        config.providers[0].api_protocol,
+        crate::providers::ApiProtocol::Anthropic
+    );
+    assert_eq!(
+        config.providers[1].harness,
+        crate::providers::HarnessKind::Antigravity
+    );
+    assert_eq!(
+        config.providers[1].api_protocol,
+        crate::providers::ApiProtocol::Google
+    );
+}

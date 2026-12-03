@@ -9,6 +9,9 @@
 #
 # The machine's name, ownership (private or team), and permission bypass are
 # not set here: change them on the web at Settings → Machines.
+#
+# Optional: activate one of the `[[providers]]` entries defined below.
+# active_provider = "claude-proxy"
 
 # Optional development overrides. Every key defaults to production.
 # Macro computer enrollment may set egress_url to its fleet-reachable gateway.
@@ -46,3 +49,15 @@ repo_url = "https://github.com/macro-inc/macro"
 # installs it. Set auto = false (or MACROD_NO_UPDATE=1) to turn that off.
 # [update]
 # auto = true
+
+# Optional: T3-style custom provider instances. When `harness` is omitted, a
+# custom provider defaults to `claude-code`. Set `active_provider` near the top
+# of this file (before any `[section]` header) to activate one by default.
+# [[providers]]
+# id = "claude-proxy"
+# display_name = "Claude Proxy"
+# base_url = "https://proxy.example.com"
+# api_key = "sk-..."
+# enabled = true
+# [providers.harness]
+# kind = "claude-code"

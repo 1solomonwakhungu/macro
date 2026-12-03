@@ -399,6 +399,8 @@ fn write_config(
             profile: None,
             agent: None,
             workspace: Some(options.workspace.clone()),
+            provider: None,
+            provider_json: None,
         },
         agent,
     )?;
