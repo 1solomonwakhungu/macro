@@ -789,10 +789,7 @@ pub async fn run() -> anyhow::Result<()> {
     let service_shutdown = tokio_util::sync::CancellationToken::new();
     let (http_listening, http_ready) = tokio::sync::watch::channel(false);
     let scheduling_runtime = scheduling::build(
-        scheduling::config::Config::from_env()?
-            .resolve_remote_secrets(Environment::new_or_prod(), &secrets)
-            .await
-            .context("failed to resolve scheduling secrets")?,
+        scheduling::config::Config::from_env()?,
         pool.clone(),
         std::net::SocketAddr::from(([127, 0, 0, 1], config.port)),
         routine_code,
@@ -1119,10 +1116,9 @@ pub async fn run() -> anyhow::Result<()> {
     );
     // Agents' own Anthropic and OpenAI keys, under the Cursor key's CMK this
     // role already decrypts with. Decrypt-only for the same reason as Cursor
-    // keys: saving them is the authentication service's job. Only agents
-    // whose owner is on a paid plan run on them. Session work runs on an
-    // agent's usable key, else Macro usage admitted against the owner's
-    // allowance: one decision for the harness and the in-memory runtime.
+    // keys: saving them is the authentication service's job. Session work runs
+    // on an agent's usable key when configured, else Macro's shared keys: one
+    // decision for the harness and the in-memory runtime.
     let session_funding = agent_api_keys::domain::SessionFunding::new(
         Arc::new(agent_api_keys::domain::AgentKeyService::new(
             agent_api_keys::outbound::PgAgentKeyRepo::new(pool.clone()),

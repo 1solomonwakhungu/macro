@@ -9,7 +9,6 @@ use anyhow::Context;
 use macro_auth::InternalApiKey;
 pub use macro_env::Environment;
 use macro_env_var::env_vars;
-use secretsmanager_client::LocalOrRemoteSecret;
 
 #[cfg(test)]
 #[path = "config/test.rs"]
@@ -18,16 +17,12 @@ mod test;
 env_vars! {
     /// Comma-separated Kafka bootstrap servers for the macro event broker.
     pub struct KafkaBrokers;
-    /// Required authentication service key.
-    pub struct AuthenticationServiceSecretKey;
 }
 
 /// The configuration parameters for the agent schedule service.
 #[derive(macro_config::MacroConfig)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub struct Config {
-    /// Required authentication service key or deployed Secrets Manager name.
-    pub authentication_service_secret_key: LocalOrRemoteSecret<AuthenticationServiceSecretKey>,
     /// The environment we are in.
     #[macro_config_default(Environment::new_or_prod())]
     pub environment: Environment,

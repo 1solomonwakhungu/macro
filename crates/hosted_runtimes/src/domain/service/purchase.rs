@@ -40,7 +40,7 @@ where
     }
 
     /// [`Self::purchase_for_team`] for a computer that runs an agent
-    /// teammate: the same rollout and paid-plan check, with the computer
+    /// teammate: the same rollout check, with the computer
     /// linked to the agent's account. `request.created_by` is the admin
     /// buying it.
     #[tracing::instrument(skip(self, request, agent), fields(team_id = %request.team_id), err)]

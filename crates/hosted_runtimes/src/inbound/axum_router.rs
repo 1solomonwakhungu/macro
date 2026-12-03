@@ -190,8 +190,7 @@ pub async fn usage<
     Ok(Json(state.service.usage(team_id).await?))
 }
 
-/// The computer on sale, with its specs and availability. Refused for a
-/// team on a trial.
+/// The computer on sale, with its specs and availability.
 #[utoipa::path(
     get,
     path = "/team/computers/offer",
@@ -314,8 +313,7 @@ impl From<Purchase> for Purchased {
     }
 }
 
-/// Buy a computer for the team. Computers are free, for teams on a paid
-/// plan. 202 means it is reserved and being made.
+/// Provision a computer for the team. 202 means it is reserved and being made.
 #[utoipa::path(
     post,
     path = "/team/computers",
@@ -326,7 +324,7 @@ impl From<Purchase> for Purchased {
         (status = 202, body = Purchased),
         (status = 403, body = ErrorResponse),
         (status = 409, body = ErrorResponse),
-        (status = 422, body = ErrorResponse, description = "The team has no subscription"),
+        (status = 422, body = ErrorResponse),
         (status = 503, body = ErrorResponse),
     ),
 )]

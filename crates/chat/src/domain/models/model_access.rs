@@ -1,7 +1,6 @@
-//! Model availability for chat, gated by the user's plan.
+//! Chat model catalog.
 //!
-//! Free (non-professional) users may use only [`FREE_MODEL`]; professional
-//! users may use every model in [`CHAT_MODELS`].
+//! Every authenticated user has access to every model in [`CHAT_MODELS`].
 
 /// The chat models offered to users, best-first.
 ///
@@ -42,15 +41,15 @@ pub fn current_model(model: &str) -> &str {
         .unwrap_or(model)
 }
 
-/// The default model for professional (paid) users.
+/// The default chat model.
 pub const PAID_DEFAULT_MODEL: &str = "anthropic/claude-sonnet-5-5";
 
-/// The only model available to free (non-professional) users.
+/// Lightweight default model used for background tasks such as routine
+/// generation and title naming.
 pub const FREE_MODEL: &str = "google/gemini-4-hydrogen";
 
-/// OpenAPI schema publishing [`FREE_MODEL`] as a string enum, so the web
-/// client generates its free-tier model list from this crate instead of
-/// copying the id.
+/// OpenAPI schema publishing [`CHAT_MODELS`] as a string enum so clients
+/// generate the available chat model list from this crate.
 pub struct FreeTierModel;
 
 impl utoipa::ToSchema for FreeTierModel {

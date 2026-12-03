@@ -1047,8 +1047,7 @@ where
             lifecycle.workers.clone(),
             lifecycle.stop_workers.clone(),
         )
-        // Nightly runs are for paid plans; onboarding and manual ones run
-        // for everyone.
+        // All users are eligible for nightly, onboarding, and manual suggestion runs.
         .with_plans(plans)
         // A generation session that couldn't be deleted may be gone already.
         .with_stored_sessions(Arc::new(StoredAgentSessions(

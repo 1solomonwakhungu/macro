@@ -384,7 +384,7 @@ where
         (status = 200, body = ScheduledActionResponse, description = "The sub-routine its key already named, updated"),
         (status = 400, body = String),
         (status = 401, body = String),
-        (status = 402, body = RoutineLimitErrorBody, description = "The owner's plan allows no more active routines"),
+        (status = 422, body = RoutineLimitErrorBody, description = "The active routine safety limit was reached"),
         (status = 403, body = String),
         (status = 409, body = String, description = "The routine already has the most active sub-routines it can"),
         (status = 500, body = String),
@@ -538,7 +538,7 @@ where
     responses(
         (status = 200, body = ScheduledActionResponse),
         (status = 400, body = String),
-        (status = 402, body = RoutineLimitErrorBody, description = "The owner's plan allows no more active routines"),
+        (status = 422, body = RoutineLimitErrorBody, description = "The active routine safety limit was reached"),
         (status = 409, body = String, description = "Configuration changed or execution is active"),
         (status = 401, body = String),
         (status = 404, body = String),
@@ -634,7 +634,7 @@ where
     responses(
         (status = 200, body = ScheduledActionResponse),
         (status = 400, body = String),
-        (status = 402, body = RoutineLimitErrorBody, description = "The owner's plan allows no more active routines"),
+        (status = 422, body = RoutineLimitErrorBody, description = "The active routine safety limit was reached"),
         (status = 409, body = String, description = "Configuration changed or execution is active"),
         (status = 401, body = String),
         (status = 404, body = String),
@@ -945,15 +945,15 @@ impl From<anyhow::Error> for ScheduledActionApiError {
     }
 }
 
-/// A write that would activate more routines than the owner's plan allows.
+/// A write that would activate more routines than the safety limit allows.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct RoutineLimitErrorBody {
     /// Human-readable explanation.
     pub error: String,
     pub code: RoutineLimitCode,
-    /// How many routines the plan allows to be active at once.
+    /// Maximum number of active routines allowed at once.
     pub limit: u32,
-    /// The plan the limit comes from.
+    /// Plan tier label retained for client wire compatibility.
     pub plan: PlanTier,
 }
 
@@ -985,7 +985,7 @@ impl IntoResponse for ScheduledActionApiError {
             let status = match policy {
                 ActionPolicyError::RoutineLimitReached(limit) => {
                     return (
-                        StatusCode::PAYMENT_REQUIRED,
+                        StatusCode::UNPROCESSABLE_ENTITY,
                         Json(RoutineLimitErrorBody {
                             error: policy.to_string(),
                             code: RoutineLimitCode::RoutineLimitReached,

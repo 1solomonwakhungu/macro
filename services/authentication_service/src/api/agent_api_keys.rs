@@ -218,7 +218,7 @@ pub async fn get_handler(
 }
 
 /// Registers or replaces the agent's API key, for its model's provider.
-/// Only in-memory agents on an Anthropic or OpenAI model, on a paid plan.
+/// Only in-memory agents on an Anthropic or OpenAI model.
 #[utoipa::path(
     put,
     path = "/agents/{agent_id}/api-key",

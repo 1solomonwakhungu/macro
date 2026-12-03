@@ -521,9 +521,8 @@ impl TeamRepository for TeamRepositoryImpl {
         // The first reminder goes 3 days after the last email, the second 4
         // days after the first. Invites older than 14 days are left alone, so
         // a deploy never reminds people about invites from long ago. Skips
-        // invites the invitee could not accept (the team stopped paying for
-        // its subscription), already-members, and invites whose sender left
-        // the team, since the email is written in the sender's name.
+        // already-members and invites whose sender left the team, since the
+        // email is written in the sender's name.
         let reminders = sqlx::query!(
             r#"
             WITH due AS (
@@ -535,7 +534,6 @@ impl TeamRepository for TeamRepositoryImpl {
                       (ti.reminders_sent = 0 AND ti.last_sent_at <= NOW() - INTERVAL '3 days')
                       OR (ti.reminders_sent = 1 AND ti.last_sent_at <= NOW() - INTERVAL '4 days')
                   )
-                  AND (t.enterprise OR t.paying OR t.subscription_id IS NULL)
                   AND EXISTS (
                       SELECT 1 FROM team_user tu
                       WHERE tu.team_id = ti.team_id AND tu.user_id = ti.invited_by

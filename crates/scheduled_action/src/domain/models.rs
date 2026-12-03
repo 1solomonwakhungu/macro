@@ -306,7 +306,7 @@ pub enum ActionPolicyError {
     #[error("scheduled action changed or is running; reload before updating")]
     UpdateConflict,
     #[error(
-        "You've reached your plan's limit of {} active routines. Pause or delete a routine to activate another.",
+        "You've reached the safety limit of {} active routines. Pause or delete a routine to activate another.",
         .0.max_active()
     )]
     RoutineLimitReached(RoutineLimit),

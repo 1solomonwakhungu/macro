@@ -1916,8 +1916,9 @@ async fn old_invites_are_not_reminded(pool: Pool<Postgres>) -> anyhow::Result<()
     Ok(())
 }
 
-/// No reminder for an invitee who already joined, one whose inviter left the
-/// team, or one the invitee could not accept because the team stopped paying.
+/// Invites that cannot lead anywhere are skipped: already-members and invites
+/// whose sender left the team. Teams with a legacy non-paying subscription row
+/// still receive reminders.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../fixtures", scripts("teams"))
@@ -1928,9 +1929,13 @@ async fn invite_reminders_skip_invites_that_cannot_lead_anywhere(
     let team_repo = TeamRepositoryImpl::new(pool.clone());
     age_invite(&pool, 5, 5, 0).await?;
 
-    // team1 has a subscription but is not paying.
-    assert!(claimed_emails(&team_repo).await?.is_empty());
-    mark_team_1_paying(&pool).await?;
+    // team1 has a legacy subscription_id with paying = false; reminders still run.
+    assert_eq!(claimed_emails(&team_repo).await?.len(), 1);
+    sqlx::query(
+        "UPDATE team_invite SET reminders_sent = 0, last_sent_at = NOW() - INTERVAL '5 days'",
+    )
+    .execute(&pool)
+    .await?;
 
     // The invitee (here user3, who has an account) joined some other way
     // and the invite row stayed.
