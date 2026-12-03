@@ -712,7 +712,7 @@ export default {
     tabDesktopApp: '桌面應用程式',
     tabTags: '標籤',
     tabIntegrations: '整合',
-    tabRuntimes: '機器',
+    tabRuntimes: '供應商',
     tabMcpServer: 'MCP 伺服器',
     tabApiKeys: 'API 金鑰',
     tabBots: '機器人',

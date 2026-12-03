@@ -784,7 +784,7 @@ export default {
     tabDesktopApp: 'App de escritorio',
     tabTags: 'Etiquetas',
     tabIntegrations: 'Integraciones',
-    tabRuntimes: 'Máquinas',
+    tabRuntimes: 'Proveedores',
     tabMcpServer: 'Servidor MCP',
     tabApiKeys: 'Claves de API',
     tabBots: 'Bots',

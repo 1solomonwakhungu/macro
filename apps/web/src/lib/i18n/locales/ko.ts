@@ -722,7 +722,7 @@ export default {
     tabDesktopApp: '데스크톱 앱',
     tabTags: '태그',
     tabIntegrations: '통합',
-    tabRuntimes: '머신',
+    tabRuntimes: '프로바이더',
     tabMcpServer: 'MCP 서버',
     tabApiKeys: 'API 키',
     tabBots: '봇',

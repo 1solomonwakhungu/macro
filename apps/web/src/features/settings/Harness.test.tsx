@@ -146,6 +146,48 @@ vi.mock('@queries/auth/cursor-api-key', () => ({
   }),
 }));
 
+vi.mock('@queries/auth/providers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@queries/auth/providers')>()),
+  useProvidersQuery: () => ({
+    isSuccess: true,
+    isPending: false,
+    isError: false,
+    isPlaceholderData: false,
+    data: {
+      builtInHarnesses: [],
+      instances: [],
+    },
+  }),
+  useAcpRegistryQuery: () => ({
+    isSuccess: true,
+    isPending: false,
+    isError: false,
+    isFetching: false,
+    isPlaceholderData: false,
+    data: { version: '', agents: [] },
+  }),
+  useCreateProviderMutation: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
+  useUpdateProviderMutation: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
+  useDeleteProviderMutation: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
+  useDiscoverUnsavedProviderModels: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
+  useDiscoverSavedProviderModels: () => ({
+    mutateAsync: vi.fn(),
+    isPending: false,
+  }),
+}));
+
 vi.mock('@queries/agents/models', () => ({
   useAgentModelsQuery: vi.fn(() => mocks.models),
 }));
@@ -451,7 +493,7 @@ describe('Harness', () => {
     expect(screen.getByRole('region', { name: 'New machine' })).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByRole('heading', { name: 'Machines' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Providers' })).toBeTruthy();
   });
 
   it('goes back to Agents from the runtimes page', () => {

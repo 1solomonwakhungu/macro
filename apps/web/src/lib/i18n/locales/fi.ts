@@ -755,7 +755,7 @@ export default {
     tabDesktopApp: 'Työpöytäsovellus',
     tabTags: 'Tunnisteet',
     tabIntegrations: 'Integraatiot',
-    tabRuntimes: 'Koneet',
+    tabRuntimes: 'Palveluntarjoajat',
     tabMcpServer: 'MCP-palvelin',
     tabApiKeys: 'API-avaimet',
     tabBots: 'Botit',

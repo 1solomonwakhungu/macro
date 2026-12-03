@@ -754,7 +754,7 @@ export default {
     tabDesktopApp: 'Skrivebordsapp',
     tabTags: 'Tags',
     tabIntegrations: 'Integrationer',
-    tabRuntimes: 'Maskiner',
+    tabRuntimes: 'Udbydere',
     tabMcpServer: 'MCP-server',
     tabApiKeys: 'API-nøgler',
     tabBots: 'Bots',

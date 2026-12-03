@@ -754,7 +754,7 @@ export default {
     tabDesktopApp: 'Skrivbordsapp',
     tabTags: 'Taggar',
     tabIntegrations: 'Integrationer',
-    tabRuntimes: 'Maskiner',
+    tabRuntimes: 'Leverantörer',
     tabMcpServer: 'MCP-server',
     tabApiKeys: 'API-nycklar',
     tabBots: 'Botar',

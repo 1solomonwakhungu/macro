@@ -727,7 +727,7 @@ export default {
     tabDesktopApp: 'Ứng dụng máy tính',
     tabTags: 'Thẻ',
     tabIntegrations: 'Tích hợp',
-    tabRuntimes: 'Máy',
+    tabRuntimes: 'Nhà cung cấp',
     tabMcpServer: 'Máy chủ MCP',
     tabApiKeys: 'Khóa API',
     tabBots: 'Bot',

@@ -810,7 +810,7 @@ export default {
     tabDesktopApp: 'Приложение для ПК',
     tabTags: 'Теги',
     tabIntegrations: 'Интеграции',
-    tabRuntimes: 'Компьютеры',
+    tabRuntimes: 'Провайдеры',
     tabMcpServer: 'Сервер MCP',
     tabApiKeys: 'Ключи API',
     tabBots: 'Боты',

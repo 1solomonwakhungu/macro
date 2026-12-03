@@ -718,7 +718,7 @@ export default {
     tabDesktopApp: 'แอปเดสก์ท็อป',
     tabTags: 'แท็ก',
     tabIntegrations: 'การผสานรวม',
-    tabRuntimes: 'เครื่อง',
+    tabRuntimes: 'ผู้ให้บริการ',
     tabMcpServer: 'เซิร์ฟเวอร์ MCP',
     tabApiKeys: 'คีย์ API',
     tabBots: 'บอท',

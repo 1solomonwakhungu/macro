@@ -782,7 +782,7 @@ export default {
     tabDesktopApp: 'App desktop',
     tabTags: 'Tag',
     tabIntegrations: 'Integrazioni',
-    tabRuntimes: 'Macchine',
+    tabRuntimes: 'Provider',
     tabMcpServer: 'Server MCP',
     tabApiKeys: 'Chiavi API',
     tabBots: 'Bot',

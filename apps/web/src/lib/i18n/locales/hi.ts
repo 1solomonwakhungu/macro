@@ -744,7 +744,7 @@ export default {
     tabDesktopApp: 'डेस्कटॉप ऐप',
     tabTags: 'टैग',
     tabIntegrations: 'इंटीग्रेशन',
-    tabRuntimes: 'मशीनें',
+    tabRuntimes: 'प्रदाता',
     tabMcpServer: 'MCP सर्वर',
     tabApiKeys: 'API कुंजियां',
     tabBots: 'बॉट',

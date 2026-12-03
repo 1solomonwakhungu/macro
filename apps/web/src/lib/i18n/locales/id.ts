@@ -731,7 +731,7 @@ export default {
     tabDesktopApp: 'Aplikasi desktop',
     tabTags: 'Tag',
     tabIntegrations: 'Integrasi',
-    tabRuntimes: 'Mesin',
+    tabRuntimes: 'Penyedia',
     tabMcpServer: 'Server MCP',
     tabApiKeys: 'Kunci API',
     tabBots: 'Bot',
