@@ -6,8 +6,8 @@ Benchmarks and guest checks for Macro computers on Firecracker hosts.
   local stack's control plane, n runs, with the setup trace and the host
   agent's launch phases; `stats.py` turns its JSON Lines into p50/p95.
 - `timed.sh`: runs a command while holding the bench host's timed lock.
-- `seed.py`, `flag-stub.py`: a local stack team that can buy computers
-  (Stripe test mode) and the PostHog flags computers need.
+- `seed.py`, `flag-stub.py`: a local stack team seeded directly in Postgres and
+  the PostHog flags computers need.
 - `run-checks.sh` + `guest-checks.sh` + `browser-checks.mjs`: guest
   compatibility checks, through `backends/firecracker.sh`.
 - `fanout.sh`: N concurrent restored computers, memory per computer.
