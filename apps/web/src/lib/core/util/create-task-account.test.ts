@@ -36,7 +36,6 @@ vi.mock('@service-storage/client', () => ({
 vi.mock('@service-storage/util/uploadToPresignedUrl', () => ({
   uploadToPresignedUrl: vi.fn(),
 }));
-vi.mock('./handlePaymentError', () => ({ isPaymentError: vi.fn() }));
 vi.mock('./hash', () => ({ contentHash: vi.fn() }));
 
 beforeEach(() => {

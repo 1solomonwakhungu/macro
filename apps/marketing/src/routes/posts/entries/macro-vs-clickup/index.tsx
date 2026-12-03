@@ -26,7 +26,7 @@ const comparisonRows: ComparisonRow[] = [
   },
   {
     feature: 'Pricing',
-    macro: '$40 per seat, every module included',
+    macro: 'Free, every feature included (bring your own AI providers)',
     them: '$10–$19 per seat, plus AI at $14–$33',
   },
   {
@@ -113,7 +113,7 @@ export const postMeta: PostMeta = {
     'Macro is the open source alternative to ClickUp with email, chat, docs, tasks, calls and a CRM built in.',
   date: '2026-07-27',
   description:
-    'Macro is the open-source alternative to ClickUp: a fast, AI-first workspace with a native email client, chat, docs, tasks, calls and a CRM sharing one memory, at one flat price per seat.',
+    'Macro is the open-source alternative to ClickUp: a fast, AI-first workspace with a native email client, chat, docs, tasks, calls and a CRM sharing one memory, free with bring-your-own AI providers.',
   preview: ARTICLE_PREVIEW,
   tags: ['macro', 'clickup', 'comparison'],
   category: 'Comparison',
@@ -171,9 +171,9 @@ export default function MacroVsClickUpPost() {
         <h2>Why Macro is the best all-in-one workspace for startups</h2>
         <p>
           We built Macro as a modern unified workspace with email, messages,
-          docs, tasks, calls and a CRM in a single app, at a single flat price
-          per seat — without asking you to assemble the product from a long list
-          of optional modules.
+          docs, tasks, calls and a CRM in a single app, free and unbilled with
+          bring-your-own AI providers — without asking you to assemble the
+          product from a long list of optional modules.
         </p>
         <p>
           The platform has a modern AI-first interface and shared workspace
@@ -422,18 +422,13 @@ export default function MacroVsClickUpPost() {
         <SectionGlyph route="/crm" />
         <h2>Macro vs. ClickUp pricing comparison</h2>
         <p>
-          At Macro, we offer a single paid plan. It costs $40 per seat and
-          includes access to the whole workspace and all AI features — one line
-          item, no module matrix.
+          Macro includes the entire workspace and all AI features for free with
+          no seat billing, tier locks, or paywalls — just connect your own AI
+          providers or local coding harnesses in Settings &rarr; Providers.
         </p>
         <p>
-          You can also join a workspace as a Guest for free, with limits on
-          storage and the AI models you can access. Finally, enterprises can get
-          a custom deployment that adds SSO, compliance and self-hosting.
-        </p>
-        <p>
-          ClickUp's seat price starts lower — $10 to $19 before AI — but the
-          plan ladder and Brain add-ons mean you're often comparing different
+          ClickUp's seat price starts at $10 to $19 before AI, and the plan
+          ladder plus Brain add-ons mean you're often comparing different
           feature sets at different price points. Fully loaded with AI, teams
           land somewhere between $24 and $52 per seat. The sticker price looks
           simple until you map which plan unlocks which toggle.
@@ -456,8 +451,8 @@ export default function MacroVsClickUpPost() {
             windowing
           </li>
           <li>
-            You want one flat price instead of a paywalled feature list, with
-            every module included per seat
+            You want the entire workspace unlocked without paywalled feature
+            tiers or per-seat add-ons
           </li>
           <li>
             You'd rather have fewer, sharper surfaces than a product you have to
@@ -519,21 +514,20 @@ export default function MacroVsClickUpPost() {
 
           <PostFaqItem question="Is Macro cheaper than ClickUp?">
             <p>
-              This depends on the plan you choose. ClickUp's base plans cost $10
-              or $19 per seat per month. To access AI, you have to add another
-              $14 or $33, depending on the features you want. That brings the
-              total with AI to somewhere between $24 and $52. Macro, meanwhile,
-              costs $40 per month for everything we offer — including AI —
-              without sorting which features sit behind which tier.
+              Yes. ClickUp's base plans cost $10 or $19 per seat per month, and
+              AI adds another $14 or $33 depending on the features you want —
+              putting the total with AI between $24 and $52 per seat. Macro is
+              free with no seat tiers or feature paywalls; you bring your own AI
+              providers and local harnesses.
             </p>
           </PostFaqItem>
 
-          <PostFaqItem question="How does Macro Guest access compare with ClickUp's free plan?">
+          <PostFaqItem question="How does Macro compare with ClickUp's free plan?">
             <p>
-              ClickUp's free plan is built for testing the product. You get
-              unlimited tasks and members, but storage is capped at 60MB, and
-              you get limited access to AI tools. Guest access in Macro is free,
-              with a "Sent with Macro" signature and limits on storage and AI.
+              ClickUp's free plan caps storage at 60MB and limits access to AI
+              tools. Macro unlocks every feature — email, chat, docs, tasks,
+              calls, CRM, databases, and AI — without plan-tier gates or
+              watermarks.
             </p>
           </PostFaqItem>
 

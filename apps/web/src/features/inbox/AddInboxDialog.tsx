@@ -14,12 +14,8 @@ const [request, setRequest] = createSignal<AddInboxRequest | null>(null);
 /**
  * Requests the add-inbox confirmation dialog. Rendered at the app root
  * (Layout), gated on this signal, so it opens immediately and independent of
- * the settings surface.
- *
- * Entitlement is enforced by the backend: `POST /link/gmail` answers 402 when
- * the user isn't allowed another inbox, and `useAddInboxFlow` maps that to the
- * multi-inbox paywall — so callers can invoke the add-inbox flow directly
- * without a client-side gate that would have to mirror the backend's rule.
+ * the settings surface. Callers can invoke the add-inbox flow directly without
+ * any client-side inbox-count gate.
  */
 export const openAddInboxDialog = (options?: AddInboxRequest) =>
   setRequest({ scopes: options?.scopes });

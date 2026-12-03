@@ -13,17 +13,8 @@ import { Telemetry } from '@macro-inc/observability';
 import { makePersisted } from '@solid-primitives/storage';
 import { ok } from 'neverthrow';
 import { createSignal } from 'solid-js';
-import type {
-  AiCreditPurchaseResult,
-  AiPlanCatalog,
-  AiUsageSnapshot,
-  PaidPlan,
-  SubscriptionStatus,
-  TeamMemberPlan,
-} from './ai-billing-types';
 import { fetchWithAuth as _fetchWithAuth } from './fetch';
 import type {
-  CheckoutSessionV2Response,
   CursorApiKeyStatus,
   CursorModelsResponse,
   EmailConnectionProviders,
@@ -45,13 +36,11 @@ import type {
   SetGithubPullRequestDraftResponse,
   SetGithubPullRequestStateRequest,
   SetGithubPullRequestStateResponse,
-  TrialEligibility,
   UserQuota,
 } from './generated/schemas';
 import type { AgentApiKey } from './generated/schemas/agentApiKey';
 import type { AgentSetupResponse } from './generated/schemas/agentSetupResponse';
 import type { AppleLoginRequest } from './generated/schemas/appleLoginRequest';
-import type { BillingInterval } from './generated/schemas/billingInterval';
 import type { CreatedTeamInviteLinkResponse } from './generated/schemas/createdTeamInviteLinkResponse';
 import type { CreateGtmInviteLinkRequest } from './generated/schemas/createGtmInviteLinkRequest';
 import type { CreateTeamRequest } from './generated/schemas/createTeamRequest';
@@ -856,207 +845,6 @@ export const authServiceClient = {
     ).map((result) => result.updates);
   },
 
-  // Stripe HTTP methods (replacing RPC calls)
-  async getTrialEligibility() {
-    return await fetchWithAuth<TrialEligibility>(
-      `${authHost}/user/stripe/trial_eligibility`,
-      { method: 'GET' }
-    );
-  },
-
-  async createCheckoutSessionV2(args: {
-    successUrl: string;
-    cancelUrl: string;
-    discount?: string | null;
-    metadata?: {
-      gaClientId?: string | null;
-      fbp?: string | null;
-      fbc?: string | null;
-    };
-    /** The plan to subscribe to. The backend defaults to Premium. */
-    plan?: PaidPlan;
-    /** How often it bills; the backend defaults to monthly. Premium is
-     * monthly only. */
-    interval?: BillingInterval;
-    /** Request the server-validated first-subscription trial. */
-    onboardingTrial?: boolean;
-  }) {
-    return await fetchWithAuth<CheckoutSessionV2Response>(
-      `${authHost}/user/stripe/checkoutv2`,
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          successUrl: args.successUrl,
-          cancelUrl: args.cancelUrl,
-          discount: args.discount ?? undefined,
-          metadata: args.metadata,
-          plan: args.plan,
-          interval: args.interval,
-          onboardingTrial: args.onboardingTrial,
-        }),
-        errorResponseHandler: async (response) => {
-          if (response.status === 409) {
-            const body: unknown = await response.json().catch(() => null);
-            return {
-              code: 'CONFLICT',
-              message:
-                body &&
-                typeof body === 'object' &&
-                'message' in body &&
-                typeof body.message === 'string'
-                  ? body.message
-                  : 'Your subscription status changed. Please refresh your plans.',
-            };
-          }
-          return statusError(response.status);
-        },
-      }
-    );
-  },
-
-  /**
-   * Upgrades immediately, schedules downgrades for renewal, or keeps the active
-   * plan by canceling its pending downgrade.
-   */
-  async changePlan(args: { plan: PaidPlan }) {
-    return (
-      await fetchWithAuth<{ plan: PaidPlan }>(`${authHost}/user/stripe/plan`, {
-        method: 'POST',
-        body: JSON.stringify({ plan: args.plan }),
-      })
-    ).map((result) => result.plan);
-  },
-
-  async getSubscriptionStatus() {
-    return await fetchWithAuth<SubscriptionStatus>(
-      `${authHost}/user/stripe/plan`,
-      { method: 'GET' }
-    );
-  },
-
-  // AI billing: allowance, credits, overage.
-  async getAiBillingSummary() {
-    return await fetchWithAuth<AiUsageSnapshot>(
-      `${authHost}/ai-billing/summary`,
-      { method: 'GET' }
-    );
-  },
-
-  async getAiBillingPlans() {
-    return await fetchWithAuth<AiPlanCatalog>(`${authHost}/ai-billing/plans`, {
-      method: 'GET',
-    });
-  },
-
-  async updateAiOverage(args: { enabled: boolean; limitCents: number }) {
-    return await fetchWithAuth<AiUsageSnapshot>(
-      `${authHost}/ai-billing/overage`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify({
-          enabled: args.enabled,
-          limitCents: args.limitCents,
-        }),
-      }
-    );
-  },
-
-  async updateAiAutoReload(args: {
-    enabled: boolean;
-    minimumBalanceCents: number;
-    targetBalanceCents: number;
-    monthlySpendLimitCents: number | null;
-  }) {
-    return await fetchWithAuth<AiUsageSnapshot>(
-      `${authHost}/ai-billing/auto-reload`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify({
-          enabled: args.enabled,
-          minimumBalanceCents: args.minimumBalanceCents,
-          targetBalanceCents: args.targetBalanceCents,
-          monthlySpendLimitCents: args.monthlySpendLimitCents,
-        }),
-      }
-    );
-  },
-
-  /** Buy a credit pack now on the payer's card on file. */
-  async purchaseAiCredits(args: { amountCents: number }) {
-    return await fetchWithAuth<
-      AiCreditPurchaseResult,
-      'PAID_PLAN_REQUIRED' | 'CREDIT_PURCHASE_REJECTED'
-    >(`${authHost}/ai-billing/credits/purchase`, {
-      method: 'POST',
-      body: JSON.stringify({ amountCents: args.amountCents }),
-      errorResponseHandler: async (response) => {
-        if (response.status === 402) {
-          return {
-            code: 'PAID_PLAN_REQUIRED',
-            message: 'A paid plan is required',
-          };
-        }
-        // Over the monthly credit limit, or an earlier purchase is still
-        // processing; the body says which.
-        if (response.status === 409) {
-          const body: unknown = await response.json().catch(() => undefined);
-          return {
-            code: 'CREDIT_PURCHASE_REJECTED',
-            message:
-              typeof body === 'object' &&
-              body !== null &&
-              'error' in body &&
-              typeof body.error === 'string'
-                ? body.error
-                : 'Credit purchase rejected',
-          };
-        }
-        return statusError(response.status);
-      },
-    });
-  },
-
-  /** Stripe Checkout for a credit pack, for a payer with no card on file. */
-  async createAiCreditCheckout(args: {
-    amountCents: number;
-    successUrl: string;
-    cancelUrl: string;
-  }) {
-    return (
-      await fetchWithAuth<{ url: string }, 'PAID_PLAN_REQUIRED'>(
-        `${authHost}/ai-billing/credits/checkout`,
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            amountCents: args.amountCents,
-            successUrl: args.successUrl,
-            cancelUrl: args.cancelUrl,
-          }),
-          errorResponseHandler: async (response) => {
-            if (response.status === 402) {
-              return {
-                code: 'PAID_PLAN_REQUIRED',
-                message: 'A paid plan is required',
-              };
-            }
-            return statusError(response.status);
-          },
-        }
-      )
-    ).map((result) => result.url);
-  },
-
-  async createPortalSession(args: { returnUrl: string }) {
-    return (
-      await fetchWithAuth<{ url: string }>(`${authHost}/user/stripe/portal`, {
-        method: 'POST',
-        body: JSON.stringify({
-          returnUrl: args.returnUrl,
-        }),
-      })
-    ).map((result) => result.url);
-  },
-
   /**
    * Whether the signed-in user has a Cursor API key stored, and whether this
    * deployment accepts one at all.
@@ -1263,10 +1051,9 @@ export const authServiceClient = {
         'PAYMENT_REQUIRED' | 'TOO_MANY_PENDING_LINKS'
       >(url, {
         method: 'POST',
-        // The backend returns 402 when the user isn't entitled to additional
-        // inboxes, and 429 when they have too many incomplete link attempts in
-        // flight. Surface each as a distinct code so the add-inbox flow can open
-        // the paywall or explain the wait instead of a generic failure.
+        // Surface 402 and 429 (too many incomplete link attempts in flight) as
+        // distinct codes so the add-inbox flow can report them clearly instead
+        // of as a generic failure.
         errorResponseHandler: async (response) => {
           if (response.status === 402) {
             return { code: 'PAYMENT_REQUIRED', message: 'Payment required' };
@@ -1589,17 +1376,6 @@ export const authServiceClient = {
         method: 'DELETE',
       })
     ).map(() => undefined);
-  },
-
-  /** Move one team member's seat between paid plans (team admins only). */
-  async setTeamMemberPlan(userId: string, plan: PaidPlan) {
-    return await fetchWithAuth<TeamMemberPlan>(
-      `${authHost}/team/members/${encodeURIComponent(userId)}/plan`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify({ plan }),
-      }
-    );
   },
 
   async removeUserFromTeam(userId: string) {

@@ -30,7 +30,7 @@ const comparisonRows: ComparisonRow[] = [
   },
   {
     feature: 'Pricing',
-    macro: '$40 per seat, every module included',
+    macro: 'Free, every feature included (bring your own AI providers)',
     them: '$40 per seat per month (as part of the new Superhuman Suite)',
   },
   {
@@ -346,14 +346,13 @@ export default function MacroVsSuperhumanPost() {
 
         <h2>Macro vs. Superhuman pricing comparison</h2>
         <p>
-          Macro is one flat $40 per seat, and that includes every module: email,
-          chat, docs, tasks, CRM, calls, all of it, with all AI features
-          included. You can also join a workspace as a Guest for free, with
-          limits on storage and AI. Superhuman is also $40 a month which
-          includes Superhuman and Grammarly. Some people might use both of those
-          products but the kinds of users that need Superhuman — salespeople,
-          founders, execs — and Grammarly (more junior or foreign language
-          people) might have limited overlap.
+          Macro is free with no seat billing or paywalls, and includes email,
+          chat, docs, tasks, CRM, calls, and AI powered by your own providers
+          and local harnesses. Superhuman costs $40 a month for Superhuman and
+          Grammarly. Some people might use both of those products, but the kinds
+          of users that need Superhuman — salespeople, founders, execs — and
+          Grammarly (more junior or foreign language people) might have limited
+          overlap.
         </p>
 
         <h2>When to choose Macro</h2>
@@ -422,12 +421,12 @@ export default function MacroVsSuperhumanPost() {
 
           <PostFaqItem question="Is Macro cheaper than Superhuman?">
             <p>
-              Depends what you're comparing. Macro is $40/seat flat with
-              everything included. Superhuman's Mail only shows up on the
-              Business plan, $33/seat/month billed annually ($40 monthly), and
-              that doesn't include a native chat, docs, or task layer, those are
-              separate Superhuman products (Grammarly, Docs) with their own
-              limits.
+              Yes. Macro is free with every workspace feature unlocked and
+              bring-your-own AI providers. Superhuman's Mail only shows up on
+              the Business plan, $33/seat/month billed annually ($40 monthly),
+              and that doesn't include a native chat, docs, or task layer —
+              those are separate Superhuman products (Grammarly, Docs) with
+              their own limits.
             </p>
           </PostFaqItem>
 

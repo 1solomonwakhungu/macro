@@ -1,4 +1,3 @@
-import type { AiUsageSnapshot } from '../../../src/lib/service-clients/service-auth/ai-billing-types';
 import type { Link } from '../../../src/lib/service-clients/service-email/generated/schemas/link';
 import type { ListLabelsResponse } from '../../../src/lib/service-clients/service-email/generated/schemas/listLabelsResponse';
 import type { ListChannelNotificationSettingsResponse } from '../../../src/lib/service-clients/service-notification/generated/schemas/listChannelNotificationSettingsResponse';
@@ -23,26 +22,6 @@ const link: Link = {
   settings: { signature: null },
   created_at: '2025-01-01T00:00:00Z',
   updated_at: '2025-01-01T00:00:00Z',
-};
-// A free account with nothing used, so billing surfaces stay quiet.
-const aiBilling: AiUsageSnapshot = {
-  tier: 'free',
-  unlimited: false,
-  payer: USER_ID,
-  can_manage_billing: false,
-  seats: 1,
-  period_start: '2025-01-01T00:00:00Z',
-  period_end: '2025-02-01T00:00:00Z',
-  included_cents: 0,
-  used_cents: 0,
-  credits_consumed_cents: 0,
-  credit_balance_cents: 0,
-  overage_enabled: false,
-  overage_limit_cents: 0,
-  overage_charged_cents: 0,
-  overage_suspended: false,
-  uncovered_cents: 0,
-  remaining_cents: 0,
 };
 // No channel or section has notification settings, so every channel uses the defaults.
 const CHANNEL_NOTIFICATION_SETTINGS: ListChannelNotificationSettingsResponse = {
@@ -71,7 +50,6 @@ export const bootstrapResponses = new Map<
   ['GET /auth/user/me', { body: { user_id: USER_ID, permissions: [] } }],
   ['GET /auth/user/language', { body: { language: null } }],
   ['GET /auth/system-status', { body: { status: 'operational' } }],
-  ['GET /auth/ai-billing/summary', { body: aiBilling }],
   ['GET /auth/user/name', { body: name }],
   ['POST /auth/user/get_names_with_email', { body: { names: [name] } }],
   ['POST /auth/user/profile_pictures', { body: { pictures: [] } }],
