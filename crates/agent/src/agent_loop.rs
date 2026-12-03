@@ -3,7 +3,7 @@ use crate::error::AgentError;
 use crate::hook::{BridgeInputs, RegisterFn, ToolLoads, ToolRouter, UserToolFinisher};
 use crate::model::metering::MeteringContext;
 use crate::model::metering_http::MeteredHttpClient;
-use crate::model::router::{ModelRouter, ProviderAgent};
+use crate::model::router::{CustomProviderEndpoint, ModelRouter, ProviderAgent};
 use crate::model::types::Model;
 use crate::model::{ModelSpeed, PredefinedModel, ReasoningEffort};
 use crate::stream::ChatCompletionStream;
@@ -84,6 +84,34 @@ impl AgentLoop {
             router: None,
             gemini_replay: None,
         }
+    }
+
+    /// Route this loop through an explicit [`ModelRouter`] instead of the
+    /// process-wide shared router.
+    pub fn with_router(mut self, router: ModelRouter<MeteredHttpClient>) -> Self {
+        self.router = Some(router);
+        self
+    }
+
+    /// Run this loop against a user-configured custom provider endpoint
+    /// (supporting Anthropic, OpenAI-compatible Chat Completions, OpenAI
+    /// Responses, and Google Gemini protocols) without requiring server-wide
+    /// `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` environment variables.
+    ///
+    /// Call after [`Self::with_model`]: fails immediately if the selected
+    /// model does not route through the resulting router, preventing silent
+    /// fallback onto deployment keys.
+    pub fn with_custom_provider(
+        mut self,
+        endpoint: CustomProviderEndpoint,
+    ) -> Result<Self, AgentError> {
+        let router = match self.router.take() {
+            Some(existing) => existing.with_custom_provider(endpoint)?,
+            None => ModelRouter::from_custom_provider(endpoint)?,
+        };
+        router.route(&self.model)?;
+        self.router = Some(router);
+        Ok(self)
     }
 
     /// Run the model's calls on `api_key` instead of the deployment's key for
@@ -276,7 +304,10 @@ impl AgentLoop {
             |handle, prompt, tool_search, max_turns, max_tokens, telemetry| {
                 let router = match &self.router {
                     Some(router) => router,
-                    None => ModelRouter::shared().expect("failed to initialize model router"),
+                    None => match ModelRouter::shared() {
+                        Ok(router) => router,
+                        Err(_) => return ProviderAgent::Unavailable,
+                    },
                 };
                 let Ok(routed) = router.route_or_default(&self.model) else {
                     return ProviderAgent::Unavailable;

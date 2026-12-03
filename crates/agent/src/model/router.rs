@@ -383,22 +383,67 @@ pub(crate) struct AnthropicAgent<H: HttpClientExt + Clone + Default + std::fmt::
     session_system: Option<String>,
 }
 
+/// Wire API protocol spoken by a user-configured custom model provider.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CustomProviderProtocol {
+    /// Anthropic Messages API (`/v1/messages`).
+    Anthropic,
+    /// OpenAI-compatible Chat Completions API (`/v1/chat/completions`).
+    OpenAiCompatible,
+    /// OpenAI Responses API (`/v1/responses`).
+    OpenAiResponses,
+    /// Google Gemini native GenerateContent API (`/v1beta/models/...`).
+    Google,
+}
+
+/// User-configured custom provider endpoint for per-request model routing.
+///
+/// Redacts `api_key` in `Debug` output so credentials never leak into logs or
+/// tracing spans.
+#[derive(Clone, PartialEq, Eq)]
+pub struct CustomProviderEndpoint {
+    /// Provider slug routed as `<provider>/<model-id>`.
+    pub provider: String,
+    /// Wire protocol spoken by `base_url`.
+    pub protocol: CustomProviderProtocol,
+    /// Base URL of the provider endpoint.
+    pub base_url: String,
+    /// API key sent to the provider (may be empty for keyless local endpoints).
+    pub api_key: String,
+}
+
+impl std::fmt::Debug for CustomProviderEndpoint {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CustomProviderEndpoint")
+            .field("provider", &self.provider)
+            .field("protocol", &self.protocol)
+            .field("base_url", &self.base_url)
+            .field("api_key", &"[REDACTED]")
+            .finish()
+    }
+}
+
 /// Routes model api-id strings to the provider client that serves them.
 ///
-/// Holds native Anthropic, Gemini, and OpenAI Responses clients plus a
-/// registry of OpenAI-compatible Chat Completions clients keyed by provider
-/// name. The built-in [`OPENAI_PROVIDER`] always uses Responses; register
-/// compatible providers with `with_openai_provider` on the metered router.
+/// Holds optional built-in Anthropic, Gemini, and OpenAI Responses clients plus
+/// per-provider registries for OpenAI-compatible Chat Completions and custom
+/// Anthropic, OpenAI Responses, and Gemini endpoints. The built-in
+/// [`OPENAI_PROVIDER`] always uses Responses; register compatible providers
+/// with `with_openai_provider` or arbitrary custom endpoints with
+/// `with_custom_provider` / `from_custom_provider`.
 #[derive(Clone)]
 pub struct ModelRouter<H = ReqwestClient> {
-    anthropic: Arc<anthropic::Client<AnthropicPromptLayout<H>>>,
-    openai: Arc<openai::Client<H>>,
+    anthropic: Option<Arc<anthropic::Client<AnthropicPromptLayout<H>>>>,
+    openai: Option<Arc<openai::Client<H>>>,
     gemini: Option<Arc<gemini::Client<H>>>,
     gemini_4: Option<Arc<gemini::Client<H>>>,
     gemini_4_models: &'static [&'static str],
     /// Builds the shared Gemini client again for one turn's signature replay.
     gemini_replay: Option<GeminiReplayClient<H>>,
     openai_compatible: HashMap<String, Arc<openai::CompletionsClient<H>>>,
+    custom_anthropic: HashMap<String, Arc<anthropic::Client<AnthropicPromptLayout<H>>>>,
+    custom_openai_responses: HashMap<String, Arc<openai::Client<H>>>,
+    custom_gemini: HashMap<String, Arc<gemini::Client<H>>>,
 }
 
 /// Builds a shared-credential Gemini client bound to one turn's replay state.
@@ -406,6 +451,26 @@ type GeminiReplayClient<H> =
     Arc<dyn Fn(GeminiReplaySession) -> Result<gemini::Client<H>, AgentError> + Send + Sync>;
 
 impl<H: HttpClientExt + Clone + 'static> ModelRouter<H> {
+    /// Build an empty router with no built-in server credentials configured.
+    ///
+    /// Chain `with_custom_*_client`, `with_openai_client`, or
+    /// `with_custom_provider` to register user-supplied endpoints.
+    #[must_use]
+    pub fn empty() -> Self {
+        Self {
+            anthropic: None,
+            openai: None,
+            gemini: None,
+            gemini_4: None,
+            gemini_4_models: &[],
+            gemini_replay: None,
+            openai_compatible: HashMap::new(),
+            custom_anthropic: HashMap::new(),
+            custom_openai_responses: HashMap::new(),
+            custom_gemini: HashMap::new(),
+        }
+    }
+
     /// Build a router over native Anthropic and OpenAI Responses clients, with
     /// no OpenAI-compatible Chat Completions providers registered yet. The
     /// Anthropic client sends through [`AnthropicPromptLayout`].
@@ -414,13 +479,16 @@ impl<H: HttpClientExt + Clone + 'static> ModelRouter<H> {
         openai: openai::Client<H>,
     ) -> Self {
         Self {
-            anthropic: Arc::new(anthropic),
-            openai: Arc::new(openai),
+            anthropic: Some(Arc::new(anthropic)),
+            openai: Some(Arc::new(openai)),
             gemini: None,
             gemini_4: None,
             gemini_4_models: &[],
             gemini_replay: None,
             openai_compatible: HashMap::new(),
+            custom_anthropic: HashMap::new(),
+            custom_openai_responses: HashMap::new(),
+            custom_gemini: HashMap::new(),
         }
     }
 }
@@ -491,6 +559,18 @@ impl ModelRouter {
             )
     }
 
+    /// Build a standalone metered router serving `endpoint` without reading any
+    /// server-wide API key environment variables.
+    ///
+    /// Self-hosted deployments with no server-wide `ANTHROPIC_API_KEY` or
+    /// `OPENAI_API_KEY` use this to route workspace AI turns solely through a
+    /// user's configured provider endpoint.
+    pub fn from_custom_provider(
+        endpoint: CustomProviderEndpoint,
+    ) -> Result<ModelRouter<MeteredHttpClient>, AgentError> {
+        ModelRouter::<MeteredHttpClient>::empty().with_custom_provider(endpoint)
+    }
+
     /// The process-wide full router, built from the environment on first use.
     ///
     /// Entry points use this instance unless the loop binds a separately
@@ -554,9 +634,130 @@ impl<H: HttpClientExt + Clone + 'static> ModelRouter<H> {
             .insert(provider.into(), Arc::new(client));
         self
     }
+
+    /// Register an already-built custom Anthropic Messages client under `provider`.
+    pub fn with_custom_anthropic_client(
+        mut self,
+        provider: impl Into<String>,
+        client: anthropic::Client<AnthropicPromptLayout<H>>,
+    ) -> Self {
+        self.custom_anthropic
+            .insert(provider.into(), Arc::new(client));
+        self
+    }
+
+    /// Register an already-built custom OpenAI Responses client under `provider`.
+    pub fn with_custom_openai_responses_client(
+        mut self,
+        provider: impl Into<String>,
+        client: openai::Client<H>,
+    ) -> Self {
+        self.custom_openai_responses
+            .insert(provider.into(), Arc::new(client));
+        self
+    }
+
+    /// Register an already-built custom Gemini GenerateContent client under `provider`.
+    pub fn with_custom_gemini_client(
+        mut self,
+        provider: impl Into<String>,
+        client: gemini::Client<H>,
+    ) -> Self {
+        self.custom_gemini.insert(provider.into(), Arc::new(client));
+        self
+    }
 }
 
 impl ModelRouter<MeteredHttpClient> {
+    /// Register a user-configured custom provider endpoint speaking any of the
+    /// four supported wire protocols (`Anthropic`, `OpenAiCompatible`,
+    /// `OpenAiResponses`, or `Google`).
+    ///
+    /// Models served by this provider are routed as `<provider>/<model-id>`.
+    pub fn with_custom_provider(
+        self,
+        endpoint: CustomProviderEndpoint,
+    ) -> Result<Self, AgentError> {
+        let provider = endpoint.provider.trim().to_owned();
+        if provider.is_empty()
+            || provider.contains('/')
+            || provider.chars().any(char::is_whitespace)
+        {
+            return Err(AgentError::MalformedModel(provider));
+        }
+
+        let base_url = endpoint.base_url.trim().trim_end_matches('/').to_owned();
+        if base_url.is_empty()
+            || (!base_url.starts_with("http://") && !base_url.starts_with("https://"))
+        {
+            return Err(AgentError::Other(anyhow::anyhow!(
+                "custom provider `{provider}` requires an http:// or https:// base_url"
+            )));
+        }
+
+        let http = ReqwestClient::builder()
+            .retry(reqwest::retry::never())
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .map_err(|error| rig_core::http_client::Error::Instance(Box::new(error)))?;
+
+        match endpoint.protocol {
+            CustomProviderProtocol::Anthropic => {
+                let client = anthropic::Client::builder()
+                    .api_key(&endpoint.api_key)
+                    .base_url(&base_url)
+                    .http_client(AnthropicPromptLayout::new(
+                        MeteredHttpClient::new(http, provider.clone(), WireProtocol::Anthropic)
+                            .with_agent_api_key(),
+                    ))
+                    .build()?;
+                Ok(self.with_custom_anthropic_client(provider, client))
+            }
+            CustomProviderProtocol::OpenAiCompatible => {
+                let normalized = base_url
+                    .strip_suffix("/chat/completions")
+                    .unwrap_or(&base_url);
+                let client = openai::CompletionsClient::builder()
+                    .api_key(&endpoint.api_key)
+                    .base_url(normalized)
+                    .http_client(
+                        MeteredHttpClient::new(
+                            http,
+                            provider.clone(),
+                            WireProtocol::ChatCompletions,
+                        )
+                        .with_agent_api_key(),
+                    )
+                    .build()?;
+                Ok(self.with_openai_client(provider, client))
+            }
+            CustomProviderProtocol::OpenAiResponses => {
+                let normalized = base_url.strip_suffix("/responses").unwrap_or(&base_url);
+                let client = openai::Client::builder()
+                    .api_key(&endpoint.api_key)
+                    .base_url(normalized)
+                    .http_client(
+                        MeteredHttpClient::new(http, provider.clone(), WireProtocol::Responses)
+                            .with_agent_api_key(),
+                    )
+                    .build()?;
+                Ok(self.with_custom_openai_responses_client(provider, client))
+            }
+            CustomProviderProtocol::Google => {
+                let normalized = base_url.strip_suffix("/v1beta").unwrap_or(&base_url);
+                let client = gemini::Client::builder()
+                    .api_key(&endpoint.api_key)
+                    .base_url(normalized)
+                    .http_client(
+                        MeteredHttpClient::new(http, provider.clone(), WireProtocol::Gemini)
+                            .with_agent_api_key(),
+                    )
+                    .build()?;
+                Ok(self.with_custom_gemini_client(provider, client))
+            }
+        }
+    }
+
     /// This router with `provider`'s client authenticating with `api_key`
     /// instead of the deployment's key, for a turn an agent's own key pays for.
     ///
@@ -573,7 +774,7 @@ impl ModelRouter<MeteredHttpClient> {
         let mut router = self.clone();
         match provider {
             ANTHROPIC_PROVIDER => {
-                router.anthropic = Arc::new(
+                router.anthropic = Some(Arc::new(
                     anthropic::Client::builder()
                         .api_key(api_key)
                         .http_client(AnthropicPromptLayout::new(
@@ -585,10 +786,10 @@ impl ModelRouter<MeteredHttpClient> {
                             .with_agent_api_key(),
                         ))
                         .build()?,
-                );
+                ));
             }
             OPENAI_PROVIDER => {
-                router.openai = Arc::new(
+                router.openai = Some(Arc::new(
                     openai::Client::builder()
                         .api_key(api_key)
                         .http_client(
@@ -596,7 +797,7 @@ impl ModelRouter<MeteredHttpClient> {
                                 .with_agent_api_key(),
                         )
                         .build()?,
-                );
+                ));
             }
             other => return Err(AgentError::UnknownModel(other.to_owned())),
         }
@@ -644,16 +845,55 @@ impl<H: HttpClientExt + Clone + Default + std::fmt::Debug + 'static> ModelRouter
     pub(crate) fn route<'a>(&self, model: &'a str) -> Result<RoutedModel<'a, H>, AgentError> {
         let parsed = Model::try_from(model)?;
 
-        if parsed.provider() == ANTHROPIC_PROVIDER {
+        if let Some(client) = self.custom_anthropic.get(parsed.provider()) {
             return Ok(RoutedModel::Anthropic(AnthropicModel::new(
                 parsed,
-                self.anthropic.clone(),
+                Arc::clone(client),
+            )));
+        }
+        if let Some(client) = self.custom_openai_responses.get(parsed.provider()) {
+            return Ok(RoutedModel::OpenAiResponses(OpenAiResponsesModel::new(
+                parsed,
+                Arc::clone(client),
+            )));
+        }
+        if let Some(client) = self.custom_gemini.get(parsed.provider()) {
+            if parsed.name().is_empty()
+                || !parsed
+                    .name()
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
+            {
+                return Err(AgentError::UnknownModel(model.to_owned()));
+            }
+            return Ok(RoutedModel::Gemini(GeminiModel::new(
+                parsed,
+                Arc::clone(client),
+            )));
+        }
+        if let Some(client) = self.openai_compatible.get(parsed.provider()) {
+            let client = Arc::clone(client);
+            return Ok(RoutedModel::OpenAiChatCompletions(
+                OpenAiChatCompletionsModel::new(parsed, client),
+            ));
+        }
+
+        if parsed.provider() == ANTHROPIC_PROVIDER {
+            let Some(client) = &self.anthropic else {
+                return Err(AgentError::UnknownModel(model.to_owned()));
+            };
+            return Ok(RoutedModel::Anthropic(AnthropicModel::new(
+                parsed,
+                Arc::clone(client),
             )));
         }
         if parsed.provider() == OPENAI_PROVIDER {
+            let Some(client) = &self.openai else {
+                return Err(AgentError::UnknownModel(model.to_owned()));
+            };
             return Ok(RoutedModel::OpenAiResponses(OpenAiResponsesModel::new(
                 parsed,
-                self.openai.clone(),
+                Arc::clone(client),
             )));
         }
         if parsed.provider() == GOOGLE_PROVIDER {
@@ -683,17 +923,11 @@ impl<H: HttpClientExt + Clone + Default + std::fmt::Debug + 'static> ModelRouter
                 Arc::clone(client),
             )));
         }
-        if let Some(client) = self.openai_compatible.get(parsed.provider()) {
-            let client = Arc::clone(client);
-            return Ok(RoutedModel::OpenAiChatCompletions(
-                OpenAiChatCompletionsModel::new(parsed, client),
-            ));
-        }
         Err(AgentError::UnknownModel(model.to_string()))
     }
 
-    /// Route a model. Only the legacy catalog allows an unavailable model to
-    /// fall back to the default.
+    /// Route a model. Only routers with the built-in Anthropic client allow an
+    /// unavailable legacy model to fall back to the default.
     pub(crate) fn route_or_default<'a>(
         &self,
         model: &'a str,
@@ -701,19 +935,25 @@ impl<H: HttpClientExt + Clone + Default + std::fmt::Debug + 'static> ModelRouter
         if requires_gemini_4_client(model) {
             return self.route(model);
         }
-        Ok(self.route(model).unwrap_or_else(|_| self.default_model()))
+        match self.route(model) {
+            Ok(routed) => Ok(routed),
+            Err(err) => self.default_model().ok_or(err),
+        }
     }
 
-    /// The fallback model: native Anthropic serving [`PredefinedModel::Smart`].
+    /// The fallback model: native Anthropic serving [`PredefinedModel::Smart`],
+    /// when a built-in Anthropic client is provisioned.
     ///
     /// Built via `From<PredefinedModel>` so the bound [`Model`] carries the
     /// bare api id — `PredefinedModel`'s `Display` is the provider-qualified
     /// routing id, which the Anthropic API rejects as a model name.
-    fn default_model(&self) -> RoutedModel<'static, H> {
-        RoutedModel::Anthropic(AnthropicModel::new(
-            PredefinedModel::Smart.into(),
-            self.anthropic.clone(),
-        ))
+    fn default_model(&self) -> Option<RoutedModel<'static, H>> {
+        self.anthropic.as_ref().map(|client| {
+            RoutedModel::Anthropic(AnthropicModel::new(
+                PredefinedModel::Smart.into(),
+                Arc::clone(client),
+            ))
+        })
     }
 }
 

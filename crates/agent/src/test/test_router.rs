@@ -307,3 +307,129 @@ fn luna_defaults_to_low_effort_like_the_mini_it_replaces() {
         "high"
     );
 }
+
+#[test]
+fn custom_provider_supports_all_four_wire_protocols_standalone() {
+    let cases = [
+        (
+            "my-claude",
+            CustomProviderProtocol::Anthropic,
+            "https://anthropic-proxy.example.com/v1",
+            "my-claude/claude-sonnet-4-5",
+            "anthropic",
+        ),
+        (
+            "openrouter",
+            CustomProviderProtocol::OpenAiCompatible,
+            "https://openrouter.ai/api/v1/chat/completions",
+            "openrouter/deepseek/deepseek-r1",
+            "chat_completions",
+        ),
+        (
+            "azure-oai",
+            CustomProviderProtocol::OpenAiResponses,
+            "https://oai-proxy.example.com/v1/responses",
+            "azure-oai/gpt-5-mini",
+            "responses",
+        ),
+        (
+            "vertex-bridge",
+            CustomProviderProtocol::Google,
+            "https://gemini-proxy.example.com/v1beta",
+            "vertex-bridge/gemini-2.5-pro",
+            "gemini",
+        ),
+    ];
+
+    for (slug, protocol, base_url, model_id, expected_kind) in cases {
+        let router = ModelRouter::from_custom_provider(CustomProviderEndpoint {
+            provider: slug.to_owned(),
+            protocol,
+            base_url: base_url.to_owned(),
+            api_key: "sk-custom-secret-1234".to_owned(),
+        })
+        .unwrap();
+
+        let routed = router.route(model_id).unwrap();
+        assert_eq!(routed.provider(), slug);
+        match (expected_kind, &routed) {
+            ("anthropic", RoutedModel::Anthropic(_)) => {}
+            ("chat_completions", RoutedModel::OpenAiChatCompletions(_)) => {}
+            ("responses", RoutedModel::OpenAiResponses(_)) => {}
+            ("gemini", RoutedModel::Gemini(_)) => {}
+            _ => panic!("unexpected routed arm for {model_id}"),
+        }
+
+        // Standalone custom routers have no built-in Anthropic client, so
+        // unknown models fail rather than falling back silently.
+        assert!(router.route_or_default("other-provider/model-x").is_err());
+    }
+}
+
+#[test]
+fn custom_provider_allows_empty_api_key_and_overrides_builtin_slugs() {
+    // Local OpenAI-compatible server with no API key.
+    let local_router = ModelRouter::from_custom_provider(CustomProviderEndpoint {
+        provider: "ollama".to_owned(),
+        protocol: CustomProviderProtocol::OpenAiCompatible,
+        base_url: "http://127.0.0.1:11434/v1".to_owned(),
+        api_key: String::new(),
+    })
+    .unwrap();
+    let routed = local_router.route("ollama/qwen2.5-coder:32b").unwrap();
+    assert!(matches!(routed, RoutedModel::OpenAiChatCompletions(_)));
+    assert_eq!(routed.model_name(), "qwen2.5-coder:32b");
+
+    // Registering a custom provider under `anthropic` takes precedence over the
+    // built-in client on a router built with multiple custom providers.
+    let multi = ModelRouter::empty()
+        .with_custom_provider(CustomProviderEndpoint {
+            provider: "anthropic".to_owned(),
+            protocol: CustomProviderProtocol::Anthropic,
+            base_url: "https://custom-claude.example.com".to_owned(),
+            api_key: "sk-ant-custom".to_owned(),
+        })
+        .unwrap()
+        .with_custom_provider(CustomProviderEndpoint {
+            provider: "google-custom".to_owned(),
+            protocol: CustomProviderProtocol::Google,
+            base_url: "https://custom-gemini.example.com".to_owned(),
+            api_key: "gk-custom".to_owned(),
+        })
+        .unwrap();
+
+    assert!(matches!(
+        multi.route("anthropic/claude-opus-4-6").unwrap(),
+        RoutedModel::Anthropic(_)
+    ));
+    assert!(matches!(
+        multi.route("google-custom/gemini-2.5-flash").unwrap(),
+        RoutedModel::Gemini(_)
+    ));
+    // Path-escape model names on custom Gemini endpoints are still rejected.
+    assert!(multi.route("google-custom/../evil").is_err());
+}
+
+#[test]
+fn custom_provider_endpoint_debug_redacts_api_key_and_agent_loop_validates_route() {
+    let endpoint = CustomProviderEndpoint {
+        provider: "gateway".to_owned(),
+        protocol: CustomProviderProtocol::Anthropic,
+        base_url: "https://gateway.example.com".to_owned(),
+        api_key: "sk-super-secret-do-not-log".to_owned(),
+    };
+    let debug = format!("{endpoint:?}");
+    assert!(!debug.contains("sk-super-secret-do-not-log"));
+    assert!(debug.contains("[REDACTED]"));
+
+    let recorder = std::sync::Arc::new(ai_usage::NoOpUsageRecorder);
+    let ok_loop = crate::AgentLoop::new(recorder.clone())
+        .with_model("gateway/claude-sonnet-4-5")
+        .with_custom_provider(endpoint.clone());
+    assert!(ok_loop.is_ok());
+
+    let wrong_model = crate::AgentLoop::new(recorder)
+        .with_model("different/claude-sonnet-4-5")
+        .with_custom_provider(endpoint);
+    assert!(wrong_model.is_err());
+}
