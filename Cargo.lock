@@ -233,8 +233,10 @@ dependencies = [
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
+ "url",
  "utoipa",
  "workspace-hack",
+ "zeroize",
 ]
 
 [[package]]
@@ -607,6 +609,7 @@ dependencies = [
  "github_pull_requests",
  "harness_id",
  "harnesses",
+ "http-body-util",
  "jev",
  "lexical_client",
  "macro_authorization",
@@ -626,6 +629,7 @@ dependencies = [
  "notification",
  "opentelemetry",
  "opentelemetry_sdk",
+ "provider_configs",
  "rand 0.9.4",
  "redis",
  "reqwest 0.13.4",
@@ -808,6 +812,7 @@ dependencies = [
  "projects",
  "prompt",
  "properties",
+ "provider_configs",
  "rate_limit",
  "rdkafka",
  "readonly_pool",
@@ -2396,6 +2401,7 @@ dependencies = [
  "notification",
  "onboarding",
  "passwords",
+ "provider_configs",
  "rand 0.9.4",
  "rate_limit",
  "redis",
@@ -17087,6 +17093,37 @@ dependencies = [
  "miette",
  "prost-types 0.14.3",
  "thiserror 2.0.18",
+]
+
+[[package]]
+name = "provider_configs"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm 0.10.3",
+ "async-trait",
+ "chrono",
+ "cursor_api_key",
+ "futures",
+ "hkdf 0.12.4",
+ "lazy-regex",
+ "macro_db_migrator",
+ "macro_user_id",
+ "rand 0.9.4",
+ "reqwest 0.13.4",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
+ "wiremock",
+ "workspace-hack",
+ "zeroize",
 ]
 
 [[package]]

@@ -182,6 +182,7 @@ onboarding = { path = "../../crates/onboarding" }
 opentelemetry = { workspace = true, features = ["metrics"] }
 png = { workspace = true }
 prompt = { path = "../../crates/prompt" }
+provider_configs = { path = "../../crates/provider_configs" }
 properties = { path = "../../crates/properties", default-features = false, features = ["outbound"] }
 projects = { path = "../../crates/projects", default-features = false, features = ["outbound", "ports"] }
 rdkafka = { workspace = true }

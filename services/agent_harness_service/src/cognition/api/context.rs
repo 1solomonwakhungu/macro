@@ -135,6 +135,8 @@ pub struct ApiContext {
     /// Bounded, one-call completions without discovery or an agent loop.
     pub tool_free_completions:
         Arc<dyn crate::cognition::service::structured_completion::ToolFreeCompletion>,
+    /// Per-user custom AI provider resolver for unified workspace AI routing.
+    pub user_providers: Arc<dyn agent_inmem::domain::user_providers::UserProviderResolver>,
     pub config: Arc<Config>,
     pub internal_api_key: InternalApiKey,
     pub notification_ingress_service: Arc<NotificationIngressType>,

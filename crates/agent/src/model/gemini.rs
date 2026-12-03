@@ -143,6 +143,34 @@ pub(super) fn authorize_gemini_4_request<T>(
     Some(())
 }
 
+/// Strip Rig's placeholder `?key=header` query parameter from a custom Gemini
+/// request and authenticate via the sensitive `x-goog-api-key` header instead,
+/// so API keys never appear in URLs, traces, or transport error messages.
+pub(super) fn authorize_custom_gemini_request<T>(
+    request: &mut Request<T>,
+    key: Option<&HeaderValue>,
+) -> Option<()> {
+    let uri = request.uri();
+    let kept_query: Vec<&str> = uri
+        .query()
+        .unwrap_or_default()
+        .split('&')
+        .filter(|pair| !pair.is_empty() && !pair.starts_with("key="))
+        .collect();
+    let path_and_query = if kept_query.is_empty() {
+        uri.path().to_owned()
+    } else {
+        format!("{}?{}", uri.path(), kept_query.join("&"))
+    };
+    let mut parts = uri.clone().into_parts();
+    parts.path_and_query = Some(path_and_query.parse().ok()?);
+    *request.uri_mut() = Uri::from_parts(parts).ok()?;
+    if let Some(key) = key {
+        request.headers_mut().insert("x-goog-api-key", key.clone());
+    }
+    Some(())
+}
+
 /// A Gemini model bound to the native GenerateContent client that serves it.
 ///
 /// Gemini 3 requires `thought_signature` on function-call parts of the current

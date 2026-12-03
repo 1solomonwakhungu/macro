@@ -27,6 +27,7 @@ use crate::domain::replay::{
     replay_speed,
 };
 use crate::domain::session::{HistoryEntry, SessionState, SessionStore, Summarizing};
+use crate::domain::user_providers::{NoUserProviders, UserProviderResolver};
 
 #[cfg(test)]
 mod test;
@@ -80,6 +81,7 @@ pub struct InMemAgentManager {
     engine: Arc<dyn TurnEngine>,
     funding: SessionFunding,
     model_access: Arc<dyn crate::domain::model_access::InMemModelAccess>,
+    user_providers: Arc<dyn UserProviderResolver>,
     frames: Arc<dyn FrameSource>,
     gemini_replays: Option<Arc<dyn GeminiReplayStore>>,
     mcp: Arc<dyn DynMcpToolConnector>,
@@ -106,6 +108,7 @@ impl InMemAgentManager {
         Self {
             engine,
             model_access,
+            user_providers: Arc::new(NoUserProviders),
             funding: SessionFunding::unconfigured(),
             frames,
             gemini_replays: None,
@@ -130,6 +133,14 @@ impl InMemAgentManager {
     #[must_use]
     pub fn with_gemini_replays(mut self, replays: Arc<dyn GeminiReplayStore>) -> Self {
         self.gemini_replays = Some(replays);
+        self
+    }
+
+    /// Advertise and validate user-configured custom AI provider models in
+    /// in-memory sessions.
+    #[must_use]
+    pub fn with_user_providers(mut self, resolver: Arc<dyn UserProviderResolver>) -> Self {
+        self.user_providers = resolver;
         self
     }
 
@@ -234,6 +245,7 @@ impl InMemAgentManager {
             engine: Arc::clone(&self.engine),
             funding: self.funding.clone(),
             model_access: Arc::clone(&self.model_access),
+            user_providers: Arc::clone(&self.user_providers),
             gemini_replays: self.gemini_replays.clone(),
             store: Arc::clone(&self.store),
             active_cancel: std::sync::Mutex::new(Vec::new()),

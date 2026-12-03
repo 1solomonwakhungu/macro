@@ -97,6 +97,7 @@ pub struct ApiStates<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes
     activity: Router,
     notifications: Router,
     operational_telemetry: Router,
+    runtime_providers: Router,
     changes: AgentChangesRouterState<Changes, Access, Auth>,
 }
 
@@ -114,6 +115,12 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
 
     pub(crate) fn with_operational_telemetry(mut self, router: Router) -> Self {
         self.operational_telemetry = router;
+        self
+    }
+
+    /// Attach paired runtime provider sync routes (`/runtime/providers`).
+    pub fn with_runtime_providers(mut self, router: Router) -> Self {
+        self.runtime_providers = router;
         self
     }
 
@@ -162,6 +169,7 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
             activity: Router::new(),
             notifications: Router::new(),
             operational_telemetry: Router::new(),
+            runtime_providers: Router::new(),
             changes,
         }
     }
@@ -486,7 +494,10 @@ where
         .merge(states.conversations)
         .merge(states.teammates)
         .nest("/universal_input", states.universal_input)
-        .nest("/runtime", runtime_gateway_router(states.gateway))
+        .nest(
+            "/runtime",
+            runtime_gateway_router(states.gateway).merge(states.runtime_providers),
+        )
         .merge(states.operational_telemetry)
 }
 

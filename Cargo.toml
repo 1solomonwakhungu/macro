@@ -181,6 +181,7 @@ members = [
   "crates/predicate_index",
   "crates/prompt",
   "crates/properties_service",
+  "crates/provider_configs",
   "crates/reminders",
   "crates/search_service",
   "crates/subsequence_match",

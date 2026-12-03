@@ -152,13 +152,46 @@ async fn run_server() -> anyhow::Result<()> {
     // everyone's mailbox credentials.
     // Agents' own API keys share it: they are read by the same agent harness
     // and protected by the same IAM grants.
-    let cursor_kms = cursor_api_key::cipher::AwsKmsCiphertexts::new(
-        aws_sdk_kms::Client::new(&aws_config),
-        config.cursor_api_key_kms_key_id()?,
-    );
+    // In local/self-hosted deployments where AWS KMS is not configured but
+    // `PROVIDER_CONFIG_ENCRYPTION_KEY` is provided, start cleanly using local
+    // AES-256-GCM encryption for provider configs.
+    let provider_encryption_key = config.provider_config_encryption_key();
+    let kms_client = aws_sdk_kms::Client::new(&aws_config);
+    let cursor_kms_key_id = match config.cursor_api_key_kms_key_id() {
+        Ok(key_id) => Some(key_id),
+        Err(_)
+            if matches!(config.environment, Environment::Local)
+                && provider_encryption_key.is_some() =>
+        {
+            tracing::warn!(
+                "CURSOR_API_KEY_KMS_KEY_ID is unset in Local environment; starting with local provider encryption key only"
+            );
+            None
+        }
+        Err(error) => return Err(error),
+    };
+    let cursor_kms = match &cursor_kms_key_id {
+        Some(key_id) => {
+            cursor_api_key::cipher::AwsKmsCiphertexts::new(kms_client.clone(), key_id.clone())
+        }
+        None => cursor_api_key::cipher::AwsKmsCiphertexts::decrypting(kms_client),
+    };
     let cursor_api_key_cipher = Arc::new(cursor_api_key::cipher::KmsCursorApiKeyCipher::new(
         cursor_kms.clone(),
     )) as Arc<dyn cursor_api_key::cipher::CursorApiKeyCipher>;
+    let local_provider_cipher = provider_encryption_key
+        .as_deref()
+        .map(provider_configs::outbound::LocalProviderSecretCipher::from_secret)
+        .transpose()
+        .map_err(|_| anyhow!("PROVIDER_CONFIG_ENCRYPTION_KEY is invalid"))?;
+    let kms_provider_cipher = cursor_kms_key_id
+        .as_ref()
+        .map(|_| provider_configs::outbound::KmsProviderSecretCipher::new(cursor_kms.clone()));
+    let provider_secret_cipher = provider_configs::outbound::HybridProviderSecretCipher::new(
+        kms_provider_cipher,
+        local_provider_cipher,
+    );
+    let provider_allow_private_hosts = config.provider_config_allow_private_hosts()?;
 
     let internal_api_key = config.internal_api_key.clone();
 
@@ -808,6 +841,18 @@ async fn run_server() -> anyhow::Result<()> {
         ),
     ));
 
+    let provider_configs: Arc<dyn provider_configs::domain::ProviderConfigService> =
+        Arc::new(provider_configs::domain::ProviderConfigServiceImpl::new(
+            provider_configs::outbound::PgProviderConfigRepo::new(db.clone()),
+            provider_secret_cipher,
+            provider_configs::outbound::HttpModelDiscovery::new(provider_allow_private_hosts)
+                .map_err(|error| {
+                    anyhow!("failed to initialize provider model discovery client: {error}")
+                })?,
+            provider_configs::outbound::CachedAcpRegistryClient::new()
+                .map_err(|error| anyhow!("failed to initialize ACP registry client: {error}"))?,
+        ));
+
     let server_result = api::setup_and_serve(
         ApiContext {
             inbox_connections: Arc::new(email::domain::inbox_entitlement::InboxConnectionService(
@@ -821,6 +866,7 @@ async fn run_server() -> anyhow::Result<()> {
             agent_api_keys,
             bots,
             codex_connection,
+            provider_configs,
             macro_cache_client: Arc::new(macro_cache_client),
             document_storage_service_client,
             static_file_service_client,

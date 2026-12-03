@@ -1,9 +1,10 @@
 //! Read-only query proposals for live database answers.
 
 use agent::ReasoningEffort;
-use agent::structured_output::{DynamicSchema, dynamic_structured_completion};
+use agent::structured_output::{DynamicSchema, dynamic_structured_completion_with_router};
 use agent::types::{AssistantMessagePart, ChatMessage, ChatMessageContent, Role};
-use agent::{AgentLoop, StreamAccumulator};
+use agent::{AgentLoop, ModelRouter, StreamAccumulator};
+use agent_inmem::domain::user_providers::{NoUserProviders, UserProviderResolver};
 use ai_tools::ToolServiceContext;
 use ai_usage::UsageContext;
 use futures::StreamExt;
@@ -118,9 +119,48 @@ pub async fn generate(
     request: DatabaseQueryRequest,
     reference: String,
     tools: Arc<dyn ai_toolset::ToolSet<ToolServiceContext> + Send + Sync>,
-    mut context: ToolServiceContext,
+    context: ToolServiceContext,
     usage: UsageContext,
 ) -> anyhow::Result<DatabaseQueryAnswer> {
+    generate_with_user_providers(
+        request,
+        reference,
+        tools,
+        context,
+        usage,
+        Arc::new(NoUserProviders),
+    )
+    .await
+}
+
+/// Like [`generate`], routing through the caller's configured custom AI
+/// provider when a matching slug or default workspace AI provider is enabled.
+#[tracing::instrument(skip_all, fields(database_query.model = %request.model,
+    database_query.source_mode = if request.has_schema() { "selected" } else { "automatic" },
+    database_query.repair = request.error.is_some(),
+    database_query.tool_count = tracing::field::Empty,
+    database_query.database_id = tracing::field::Empty,
+    database_query.discovery_ms = tracing::field::Empty,
+    database_query.agent_ms = tracing::field::Empty,
+    database_query.format_ms = tracing::field::Empty,
+    database_query.format_fallback = tracing::field::Empty), err)]
+pub async fn generate_with_user_providers(
+    request: DatabaseQueryRequest,
+    reference: String,
+    tools: Arc<dyn ai_toolset::ToolSet<ToolServiceContext> + Send + Sync>,
+    mut context: ToolServiceContext,
+    usage: UsageContext,
+    user_providers: Arc<dyn UserProviderResolver>,
+) -> anyhow::Result<DatabaseQueryAnswer> {
+    let custom_provider = crate::model_providers::resolve_for_cognition(
+        user_providers.as_ref(),
+        &usage.user,
+        &request.model,
+    )
+    .await;
+    let routed_model = custom_provider
+        .as_ref()
+        .map_or_else(|| request.model.clone(), |resolved| resolved.model.clone());
     let selected = request.has_schema();
     let mut system = format!(
         "{reference}\n{}",
@@ -173,12 +213,15 @@ pub async fn generate(
     let mut conversation = vec![message];
     if !selected {
         let started = Instant::now();
-        let agent = AgentLoop::new(context.recorder.clone())
-            .with_model(&request.model)
+        let mut agent = AgentLoop::new(context.recorder.clone())
+            .with_model(&routed_model)
             .with_agent_name("database_query")
             .with_reasoning_effort(ReasoningEffort::Low)
             .with_max_turns(MAX_DISCOVERY_TURNS)
             .with_max_tokens(MAX_ANSWER_TOKENS);
+        if let Some(resolved) = &custom_provider {
+            agent = agent.with_custom_provider(resolved.endpoint.clone())?;
+        }
         let mut session = agent
             .session(tools, Arc::new(context.clone()), &system, usage.clone())
             .await;
@@ -228,11 +271,15 @@ pub async fn generate(
         });
     }
     let started = Instant::now();
-    let answer = dynamic_structured_completion(
-        request.model,
+    let custom_router = custom_provider
+        .map(|resolved| ModelRouter::from_custom_provider(resolved.endpoint))
+        .transpose()?;
+    let answer = dynamic_structured_completion_with_router(
+        routed_model,
         &system,
         agent::to_rig_messages(&conversation),
         answer_schema(),
+        custom_router.as_ref(),
         context.recorder.as_ref(),
         usage,
     )

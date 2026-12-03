@@ -72,6 +72,7 @@ async fn rename_initial_chat(
         user_id.clone(),
         &chat_id,
         ctx.tool_service_context.recorder.as_ref(),
+        ctx.user_providers.as_ref(),
     )
     .await?;
     if name.is_empty() {
@@ -118,17 +119,30 @@ async fn generate_chat_name(
     user_id: MacroUserIdStr<'static>,
     chat_id: &str,
     recorder: &dyn ai_usage::UsageRecorder,
+    user_providers: &dyn agent_inmem::domain::user_providers::UserProviderResolver,
 ) -> anyhow::Result<String> {
     let rename_request = format!(
         "<chat_first_message>\n{}\n</chat_first_message>\n\nGenerate the chat title now.",
         initial_question.trim()
     );
+    let default_model = PredefinedModel::Fast.to_string();
+    let custom =
+        crate::model_providers::resolve_for_cognition(user_providers, &user_id, &default_model)
+            .await;
+    let (model, custom_router) = match custom {
+        Some(resolved) => (
+            resolved.model,
+            Some(agent::ModelRouter::from_custom_provider(resolved.endpoint)?),
+        ),
+        None => (default_model, None),
+    };
     let usage_ctx = ai_usage::UsageContext::new(ai_usage::AiFeature::ChatRename, user_id)
         .with_entity(macro_uuid::string_to_uuid(chat_id).ok());
-    let response = agent::complete(
-        PredefinedModel::Fast,
+    let response = agent::complete_with_router(
+        model,
         CHAT_RENAME_SYSTEM_PROMPT,
         &rename_request,
+        custom_router.as_ref(),
         recorder,
         usage_ctx,
     )

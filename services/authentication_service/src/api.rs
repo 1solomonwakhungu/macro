@@ -36,6 +36,7 @@ mod oauth;
 mod oauth2;
 mod permissions;
 mod permissions_extractor;
+mod providers;
 mod session;
 pub(crate) mod signup_policy;
 mod user;
@@ -167,6 +168,7 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
         .nest("/cursor-api-key", cursor_api_key::router())
         .nest("/agents", agent_api_keys::router())
         .nest("/codex", codex::router())
+        .nest("/providers", providers::router())
         .nest("/github_pull_requests", github_pull_requests::router())
         .nest(
             "/team",

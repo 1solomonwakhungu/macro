@@ -4,6 +4,7 @@ use rig_core::message::Message;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::model::metering_http::MeteredHttpClient;
 use crate::model::router::{ModelRouter, RoutedModel};
 
 #[cfg(test)]
@@ -57,11 +58,19 @@ pub enum CompletionThinking {
 
 impl CompletionThinking {
     /// The provider parameters that ask `model` to think this way, if any.
-    fn params(self, model: &str) -> Option<serde_json::Value> {
+    fn params(
+        self,
+        model: &str,
+        router: Option<&ModelRouter<MeteredHttpClient>>,
+    ) -> Option<serde_json::Value> {
         match self {
             Self::Default => None,
             Self::Low => {
-                self.params_for(&ModelRouter::shared().ok()?.route_or_default(model).ok()?)
+                let router = match router {
+                    Some(router) => router,
+                    None => ModelRouter::shared().ok()?,
+                };
+                self.params_for(&router.route_or_default(model).ok()?)
             }
         }
     }
@@ -120,6 +129,68 @@ pub async fn dynamic_structured_completion_thinking<M: ToString>(
     recorder: &dyn ai_usage::UsageRecorder,
     ctx: ai_usage::UsageContext,
 ) -> anyhow::Result<serde_json::Value> {
+    dynamic_structured_completion_thinking_with_router(
+        model,
+        system_prompt,
+        messages,
+        schema,
+        thinking,
+        None,
+        recorder,
+        ctx,
+    )
+    .await
+}
+
+/// Like [`dynamic_structured_completion`], optionally routing through a
+/// caller-provided [`ModelRouter`].
+#[tracing::instrument(
+    skip(model, system_prompt, messages, schema, router, recorder, ctx),
+    err
+)]
+pub async fn dynamic_structured_completion_with_router<M: ToString>(
+    model: M,
+    system_prompt: &str,
+    messages: Vec<Message>,
+    schema: DynamicSchema,
+    router: Option<&ModelRouter<MeteredHttpClient>>,
+    recorder: &dyn ai_usage::UsageRecorder,
+    ctx: ai_usage::UsageContext,
+) -> anyhow::Result<serde_json::Value> {
+    dynamic_structured_completion_thinking_with_router(
+        model,
+        system_prompt,
+        messages,
+        schema,
+        CompletionThinking::Default,
+        router,
+        recorder,
+        ctx,
+    )
+    .await
+}
+
+/// Like [`dynamic_structured_completion_thinking`], optionally routing through
+/// a caller-provided [`ModelRouter`].
+#[tracing::instrument(
+    skip(model, system_prompt, messages, schema, router, recorder, ctx),
+    fields(gen_ai.request.thinking = ?thinking),
+    err
+)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "matches dynamic_structured_completion_thinking plus optional router override"
+)]
+pub async fn dynamic_structured_completion_thinking_with_router<M: ToString>(
+    model: M,
+    system_prompt: &str,
+    messages: Vec<Message>,
+    schema: DynamicSchema,
+    thinking: CompletionThinking,
+    router: Option<&ModelRouter<MeteredHttpClient>>,
+    recorder: &dyn ai_usage::UsageRecorder,
+    ctx: ai_usage::UsageContext,
+) -> anyhow::Result<serde_json::Value> {
     let model = model.to_string();
     let validator = validate_schema(&schema)?;
     let structured_prompt = format!(
@@ -138,12 +209,13 @@ pub async fn dynamic_structured_completion_thinking<M: ToString>(
         schema_json = serde_json::to_string_pretty(&schema.schema)?,
     );
 
-    let params = thinking.params(&model);
-    let response = crate::completion::complete_with_history_and_params(
+    let params = thinking.params(&model, router);
+    let response = crate::completion::complete_with_history_and_params_with_router(
         model,
         &structured_prompt,
         messages,
         params,
+        router,
         recorder,
         ctx,
     )

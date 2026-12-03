@@ -1,9 +1,10 @@
 //! Bounded tool-free completions using the shared agent completion path.
 
 use agent::{
-    MeteringContext,
+    MeteringContext, ModelRouter,
     structured_output::{CompletionThinking, DynamicSchema},
 };
+use agent_inmem::domain::user_providers::{NoUserProviders, UserProviderResolver};
 use ai_usage::{AiFeature, UsageContext, UsageRecorder};
 use async_trait::async_trait;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -58,6 +59,8 @@ pub struct ToolFreeCompletionService {
     completions: Arc<Semaphore>,
     /// What usage is recorded as.
     feature: AiFeature,
+    /// Per-user custom AI provider resolver.
+    user_providers: Arc<dyn UserProviderResolver>,
 }
 
 impl ToolFreeCompletionService {
@@ -66,7 +69,15 @@ impl ToolFreeCompletionService {
             recorder,
             completions: Arc::new(Semaphore::new(MAX_CONCURRENT_COMPLETIONS)),
             feature: AiFeature::DynamicCompletionsApi,
+            user_providers: Arc::new(NoUserProviders),
         }
+    }
+
+    /// Route completions through the owner's configured custom AI providers
+    /// when a matching slug or default workspace AI provider is configured.
+    pub fn with_user_providers(mut self, resolver: Arc<dyn UserProviderResolver>) -> Self {
+        self.user_providers = resolver;
+        self
     }
 
     /// Record usage as `feature` rather than the completions API.
@@ -110,20 +121,35 @@ impl ToolFreeCompletion for ToolFreeCompletionService {
         request: ToolFreeRequest,
     ) -> Result<Value, ToolFreeCompletionError> {
         let recorder = self.recorder.clone();
+        let user_providers = Arc::clone(&self.user_providers);
         let usage = match request.session {
             Some(session) => UsageContext {
                 agent_session_id: Some(session),
-                ..UsageContext::new(AiFeature::NonBillableAgentSession, owner)
+                ..UsageContext::new(AiFeature::NonBillableAgentSession, owner.clone())
             },
-            None => UsageContext::new(self.feature, owner),
+            None => UsageContext::new(self.feature, owner.clone()),
         };
         self.run(async move {
-            agent::structured_output::dynamic_structured_completion_thinking(
-                request.model,
+            let resolved = crate::model_providers::resolve_for_cognition(
+                user_providers.as_ref(),
+                &owner,
+                &request.model,
+            )
+            .await;
+            let (model, custom_router) = match resolved {
+                Some(custom) => (
+                    custom.model,
+                    Some(ModelRouter::from_custom_provider(custom.endpoint)?),
+                ),
+                None => (request.model, None),
+            };
+            agent::structured_output::dynamic_structured_completion_thinking_with_router(
+                model,
                 &request.system_prompt,
                 vec![agent::Message::user(request.prompt)],
                 request.schema,
                 request.thinking,
+                custom_router.as_ref(),
                 recorder.as_ref(),
                 usage,
             )

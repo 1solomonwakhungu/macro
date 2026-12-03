@@ -26,6 +26,7 @@ pub use accumulator::StreamAccumulator;
 pub use agent_loop::{AgentLoop, Session};
 pub use completion::{
     complete, complete_about_image, complete_with_history, complete_with_history_and_params,
+    complete_with_history_and_params_with_router, complete_with_router,
 };
 pub use convert::{merge_consecutive_parts, to_rig_messages, to_rig_messages_limited};
 pub use error::AgentError;
@@ -38,7 +39,9 @@ pub use model::gemini_replay::{
 pub use model::metering::{
     MeteringContext, MeteringError, PricedCall, ProviderSupport, WireProtocol, price_call,
 };
+pub use model::metering_http::MeteredHttpClient;
 pub use model::metering_http::passthrough::PassthroughUsage;
+pub use model::router::{CustomProviderEndpoint, CustomProviderProtocol, ModelRouter};
 pub use model::{ModelSpeed, PredefinedModel, ReasoningEffort};
 pub use stream::{
     ChatCompletionStream, McpInfo, StreamPart, ToolCall, ToolCallStart, ToolResponse, Usage,

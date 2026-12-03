@@ -212,7 +212,26 @@ pub async fn structured_completion(
     };
     let rig_messages = agent::to_rig_messages(&[user_message]);
 
-    let agent_loop = AgentLoop::new(ctx.tool_service_context.recorder.clone()).with_model(&model);
+    let custom_provider = crate::model_providers::resolve_for_cognition(
+        ctx.user_providers.as_ref(),
+        &user_id,
+        &model,
+    )
+    .await;
+    let routed_model = custom_provider
+        .as_ref()
+        .map_or_else(|| model.clone(), |resolved| resolved.model.clone());
+    let mut agent_loop =
+        AgentLoop::new(ctx.tool_service_context.recorder.clone()).with_model(&routed_model);
+    if let Some(resolved) = &custom_provider {
+        agent_loop = agent_loop
+            .with_custom_provider(resolved.endpoint.clone())
+            .map_err(|error| StructuredCompletionError {
+                error: format!("Custom provider setup failed: {error}"),
+                status: StatusCode::INTERNAL_SERVER_ERROR,
+                code: None,
+            })?;
+    }
     let usage_ctx =
         ai_usage::UsageContext::new(ai_usage::AiFeature::DynamicCompletionsApi, user_id.clone());
     // Carry the feature on the context so AI calls made by tools are attributed to it.
@@ -278,11 +297,24 @@ pub async fn structured_completion(
     ];
     let rig_messages = agent::to_rig_messages(&conversation);
 
-    let result = agent::structured_output::dynamic_structured_completion(
-        model,
+    let custom_router = match custom_provider {
+        Some(resolved) => Some(
+            agent::ModelRouter::from_custom_provider(resolved.endpoint).map_err(|error| {
+                StructuredCompletionError {
+                    error: format!("Custom provider setup failed: {error}"),
+                    status: StatusCode::INTERNAL_SERVER_ERROR,
+                    code: None,
+                }
+            })?,
+        ),
+        None => None,
+    };
+    let result = agent::structured_output::dynamic_structured_completion_with_router(
+        routed_model,
         &system_prompt,
         rig_messages,
         request.output_schema,
+        custom_router.as_ref(),
         ctx.tool_service_context.recorder.as_ref(),
         ai_usage::UsageContext::new(ai_usage::AiFeature::DynamicCompletionsApi, user_id),
     )

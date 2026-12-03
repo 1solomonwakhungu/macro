@@ -62,12 +62,13 @@ pub async fn generate_database_query(
     let tools = Arc::new(discovery_tools());
     let result = tokio::time::timeout(
         QUERY_TIMEOUT,
-        database_query::generate(
+        database_query::generate_with_user_providers(
             request,
             reference,
             tools,
             state.tool_service_context.clone(),
             ai_usage::UsageContext::new(ai_usage::AiFeature::DynamicCompletionsApi, user_id),
+            state.user_providers.clone(),
         ),
     )
     .await;

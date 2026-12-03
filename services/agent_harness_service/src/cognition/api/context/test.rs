@@ -813,6 +813,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         import_service: import_service.clone(),
         onboarding_service,
         macro_event_broker,
+        user_providers: Arc::new(agent_inmem::domain::user_providers::NoUserProviders),
     };
     Arc::new(api_context)
 }

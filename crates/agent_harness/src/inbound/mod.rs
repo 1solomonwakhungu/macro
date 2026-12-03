@@ -17,5 +17,7 @@ pub mod model_load;
 /// Authenticated repository and branch listing.
 pub mod repositories;
 pub mod runtime_gateway;
+/// Paired runtime provider sync (`GET /runtime/providers`).
+pub mod runtime_providers;
 /// Answering tool calls held for the session owner's approval.
 pub mod tool_approvals;

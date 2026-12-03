@@ -838,6 +838,7 @@
       "crates/pptx_engine",
       "crates/prompt",
       "crates/properties",
+      "crates/provider_configs",
       "crates/psd_engine",
       "crates/rate_limit",
       "crates/remote_env_var",
@@ -1050,6 +1051,7 @@
       "crates/projects",
       "crates/prompt",
       "crates/properties",
+      "crates/provider_configs",
       "crates/psd_engine",
       "crates/rate_limit",
       "crates/readonly_pool",
@@ -2394,6 +2396,7 @@
       "crates/pptx_engine",
       "crates/prompt",
       "crates/properties",
+      "crates/provider_configs",
       "crates/psd_engine",
       "crates/rate_limit",
       "crates/readonly_pool",
@@ -14054,6 +14057,13 @@
       "crates/remote_env_var",
       "crates/single_flight",
       "crates/system_properties",
+      "crates/workspace-hack"
+    ],
+    "provider_configs": [
+      "crates/cowlike",
+      "crates/cursor_api_key",
+      "crates/macro_user_id",
+      "crates/provider_configs",
       "crates/workspace-hack"
     ],
     "psd_engine": [

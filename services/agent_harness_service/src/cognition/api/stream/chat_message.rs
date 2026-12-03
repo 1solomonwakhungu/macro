@@ -594,11 +594,37 @@ fn stream_and_save_message(
         // The chat is the conversation every span of this turn belongs to
         // (`gen_ai.conversation.id`), so the turns of one chat form one session
         // in the observability backend.
-        let agent_loop = AgentLoop::new(tool_context.recorder.clone())
+        let mut agent_loop = AgentLoop::new(tool_context.recorder.clone())
             .with_model(&model)
             .with_conversation_id(&chat_id)
             .with_speed(speed)
             .expect("chat speed was validated before starting the stream");
+        if let Some(resolved) = crate::model_providers::resolve_for_cognition(
+            ctx.user_providers.as_ref(),
+            &user_id,
+            &model,
+        )
+        .await
+        {
+            match agent_loop
+                .with_model(&resolved.model)
+                .with_custom_provider(resolved.endpoint)
+            {
+                Ok(configured) => agent_loop = configured,
+                Err(error) => {
+                    tracing::error!(error = ?error, chat_id = %chat_id, user_id = %user_id, stream_id = %stream_id, "failed to configure custom provider for chat");
+                    let stream_error = StreamError::from(AgentStreamFailure {
+                        error: &error,
+                        stream_id: &stream_id,
+                        model: &model,
+                    });
+                    if let Ok(json) = serde_json::to_value(ChatStream::Error(stream_error)) {
+                        yield json;
+                    }
+                    return;
+                }
+            }
+        }
 
 
         let rig_messages = agent::to_rig_messages(&request);

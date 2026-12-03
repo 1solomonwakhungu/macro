@@ -119,6 +119,15 @@ use model::user::{
                 crate::api::cursor_api_key::list_cursor_models::handler,
                 crate::api::cursor_api_key::put_cursor_default_model::handler,
 
+                /// /providers
+                crate::api::providers::list_providers,
+                crate::api::providers::create_provider,
+                crate::api::providers::update_provider,
+                crate::api::providers::delete_provider,
+                crate::api::providers::discover_models_for_instance,
+                crate::api::providers::discover_models_unsaved,
+                crate::api::providers::list_acp_registry,
+
                 /// /github_pull_requests
                 github_pull_requests::handler,
                 github_pull_requests::merge_handler,
@@ -278,6 +287,22 @@ use model::user::{
                         SavedAgentApiKey,
                         AgentApiKeyProvider,
                         PutAgentApiKeyRequest,
+
+                        // User AI provider & harness configurations
+                        crate::api::providers::dto::ProviderKind,
+                        crate::api::providers::dto::HarnessKind,
+                        crate::api::providers::dto::ApiProtocol,
+                        crate::api::providers::dto::ProviderModelOption,
+                        crate::api::providers::dto::ProviderInstanceView,
+                        crate::api::providers::dto::BuiltInHarnessDescriptor,
+                        crate::api::providers::dto::ListProvidersResponse,
+                        crate::api::providers::dto::CreateProviderInstance,
+                        crate::api::providers::dto::UpdateProviderInstance,
+                        crate::api::providers::dto::DiscoverModelsInput,
+                        crate::api::providers::dto::DiscoveredModelOption,
+                        crate::api::providers::dto::DiscoveredModelsResponse,
+                        crate::api::providers::dto::AcpRegistryAgentSummary,
+                        crate::api::providers::dto::AcpRegistryCatalogResponse,
 
                         // GTM invite links
                         GtmInviteLink,
@@ -556,5 +581,60 @@ mod tests {
                 .get("participantGithubUserIds")
                 .is_some()
         );
+    }
+
+    #[test]
+    fn providers_openapi_includes_all_paths_and_schemas() {
+        let openapi = serde_json::to_value(ApiDoc::openapi()).unwrap();
+        let paths = &openapi["paths"];
+
+        assert_eq!(paths["/providers"]["get"]["operationId"], "list_providers");
+        assert_eq!(
+            paths["/providers"]["post"]["operationId"],
+            "create_provider"
+        );
+        assert_eq!(
+            paths["/providers/{id}"]["patch"]["operationId"],
+            "update_provider"
+        );
+        assert_eq!(
+            paths["/providers/{id}"]["delete"]["operationId"],
+            "delete_provider"
+        );
+        assert_eq!(
+            paths["/providers/{id}/discover-models"]["post"]["operationId"],
+            "discover_provider_models"
+        );
+        assert_eq!(
+            paths["/providers/discover-models"]["post"]["operationId"],
+            "discover_unsaved_provider_models"
+        );
+        assert_eq!(
+            paths["/providers/acp-registry"]["get"]["operationId"],
+            "list_acp_registry_agents"
+        );
+
+        let schemas = &openapi["components"]["schemas"];
+        for schema_name in [
+            "ProviderKind",
+            "HarnessKind",
+            "ApiProtocol",
+            "ProviderModelOption",
+            "ProviderInstanceView",
+            "BuiltInHarnessDescriptor",
+            "ListProvidersResponse",
+            "CreateProviderInstance",
+            "UpdateProviderInstance",
+            "DiscoverModelsInput",
+            "DiscoveredModelOption",
+            "DiscoveredModelsResponse",
+            "AcpRegistryAgentSummary",
+            "AcpRegistryCatalogResponse",
+        ] {
+            assert!(
+                schemas.get(schema_name).is_some(),
+                "missing schema component {schema_name}"
+            );
+        }
     }
 }

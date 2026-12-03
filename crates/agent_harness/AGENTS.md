@@ -25,6 +25,9 @@ between the sandbox and the rest of the product.
 - `src/domain/runtime_closed.rs`: the turn observer that hands a runtime's
   `_session/closed` (a deliberate close, never a disconnect) to auto-archive.
 - `src/inbound/kafka.rs`: trigger ingestion.
+- `src/inbound/runtime_providers.rs`: paired `macrod` provider sync
+  (`GET /runtime/providers`, `HarnessOnly`, `Cache-Control: no-store`), returning
+  only the harness owner's enabled provider configs from `provider_configs`.
 - `src/domain/mode_choice.rs` + `src/inbound/mode_choice.rs`: the agent
   composer's Auto mode, `POST /agent-mode-choice`, which asks Clef Flash
   (`jev`) whether a prompt goes to a chat or a coding agent.

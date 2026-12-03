@@ -6,6 +6,7 @@
 mod test;
 
 use crate::model::metering::{MeteringContext, WireProtocol};
+use crate::model::metering_http::MeteredHttpClient;
 use crate::model::router::{ModelRouter, RoutedModel};
 use crate::model::usage_amount::usage_amount;
 use crate::telemetry::{ChatSpanHook, GenAiContext, TracedModel};
@@ -37,11 +38,30 @@ pub async fn complete<M: ToString>(
     recorder: &dyn UsageRecorder,
     ctx: UsageContext,
 ) -> anyhow::Result<String> {
+    complete_with_router(model, system_prompt, user_message, None, recorder, ctx).await
+}
+
+/// Like [`complete`], optionally routing through a caller-provided
+/// [`ModelRouter`] (for example, a standalone router built from a user's custom
+/// provider configuration) instead of the process-wide shared router.
+#[tracing::instrument(skip(model, system_prompt, user_message, router, recorder, ctx), err)]
+pub async fn complete_with_router<M: ToString>(
+    model: M,
+    system_prompt: &str,
+    user_message: &str,
+    router: Option<&ModelRouter<MeteredHttpClient>>,
+    recorder: &dyn UsageRecorder,
+    ctx: UsageContext,
+) -> anyhow::Result<String> {
     MeteringContext::require_usage(&ctx)?;
     let metering = MeteringContext::for_operation(recorder, &ctx);
     MeteringContext::carry(metering, async {
         let model = model.to_string();
-        let routed = ModelRouter::shared()?.route_or_default(&model)?;
+        let router = match router {
+            Some(router) => router,
+            None => ModelRouter::shared()?,
+        };
+        let routed = router.route_or_default(&model)?;
         let telemetry = telemetry_for(&ctx, &routed);
         let protocol = routed.protocol();
         let response = match routed {
@@ -117,11 +137,39 @@ pub async fn complete_with_history_and_params<M: ToString>(
     recorder: &dyn UsageRecorder,
     ctx: UsageContext,
 ) -> anyhow::Result<String> {
+    complete_with_history_and_params_with_router(
+        model,
+        system_prompt,
+        messages,
+        additional_params,
+        None,
+        recorder,
+        ctx,
+    )
+    .await
+}
+
+/// Like [`complete_with_history_and_params`], optionally routing through a
+/// caller-provided [`ModelRouter`] instead of the process-wide shared router.
+#[tracing::instrument(skip_all, err)]
+pub async fn complete_with_history_and_params_with_router<M: ToString>(
+    model: M,
+    system_prompt: &str,
+    messages: Vec<Message>,
+    additional_params: Option<serde_json::Value>,
+    router: Option<&ModelRouter<MeteredHttpClient>>,
+    recorder: &dyn UsageRecorder,
+    ctx: UsageContext,
+) -> anyhow::Result<String> {
     MeteringContext::require_usage(&ctx)?;
     let metering = MeteringContext::for_operation(recorder, &ctx);
     MeteringContext::carry(metering, async {
         let model = model.to_string();
-        let routed = ModelRouter::shared()?.route_or_default(&model)?;
+        let router = match router {
+            Some(router) => router,
+            None => ModelRouter::shared()?,
+        };
+        let routed = router.route_or_default(&model)?;
         let telemetry = telemetry_for(&ctx, &routed);
         let protocol = routed.protocol();
         let response = match routed {
