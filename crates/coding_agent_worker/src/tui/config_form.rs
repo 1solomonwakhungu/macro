@@ -7,6 +7,7 @@ use toml_edit::{DocumentMut, Item, value};
 
 use super::agent_catalog::{DetectedAgent, name_for};
 use crate::config::{Config, HarnessCredentials};
+use crate::providers::{HarnessKind, ProviderInstanceConfig};
 
 #[cfg(test)]
 mod test;
@@ -334,6 +335,97 @@ impl ConfigForm {
         self.save()
     }
 
+    /// Load an existing config as an editable document, or initialize from the
+    /// embedded defaults when the file does not exist yet.
+    pub fn load_or_default(path: &Path) -> rootcause::Result<Self> {
+        if path.exists() {
+            return Self::load(path);
+        }
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent).context(format!(
+                "could not create the config directory at {}",
+                parent.display()
+            ))?;
+        }
+        let doc = DEFAULT_CONFIG
+            .parse::<DocumentMut>()
+            .expect("the embedded macrod config template must be valid TOML");
+        let mut form = Self {
+            path: path.to_owned(),
+            doc,
+        };
+        if environment::DevMode::new().is_some() {
+            form.set_deployment_urls(DEV_API_URL, DEV_STORAGE_URL, DEV_WEB_URL);
+        }
+        Ok(form)
+    }
+
+    /// Persist `active_provider` and `[[providers]]` comment-preservingly,
+    /// validating the complete config before writing with 0600 permissions.
+    pub fn set_providers(
+        &mut self,
+        active_provider: Option<&str>,
+        providers: &[ProviderInstanceConfig],
+    ) -> rootcause::Result<()> {
+        match active_provider {
+            Some(id) => {
+                self.doc["active_provider"] = value(id);
+            }
+            None => {
+                self.doc.remove("active_provider");
+            }
+        }
+
+        if providers.is_empty() {
+            self.doc.remove("providers");
+        } else {
+            let mut tables = toml_edit::ArrayOfTables::new();
+            for provider in providers {
+                let mut table = toml_edit::Table::new();
+                table["id"] = value(provider.id.as_str());
+                table["display_name"] = value(provider.display_name.as_str());
+                table["harness"] = value(harness_inline_table(&provider.harness));
+                table["api_protocol"] = value(provider.api_protocol.as_ref());
+                if let Some(base_url) = &provider.base_url {
+                    table["base_url"] = value(base_url.as_str());
+                }
+                if let Some(api_key) = &provider.api_key {
+                    table["api_key"] = value(api_key.as_str());
+                }
+                if !provider.env_vars.is_empty() {
+                    let mut env_table = toml_edit::InlineTable::new();
+                    for (key, val) in &provider.env_vars {
+                        env_table.insert(key, val.as_str().into());
+                    }
+                    table["env_vars"] = value(env_table);
+                }
+                if !provider.models.is_empty() {
+                    let mut models = toml_edit::Array::new();
+                    for model in &provider.models {
+                        models.push(model.as_str());
+                    }
+                    table["models"] = value(models);
+                }
+                if let Some(default_model) = &provider.default_model {
+                    table["default_model"] = value(default_model.as_str());
+                }
+                table["enabled"] = value(provider.enabled);
+                tables.push(table);
+            }
+            self.doc["providers"] = Item::ArrayOfTables(tables);
+        }
+
+        self.save()
+    }
+
+    /// Clear any persisted `active_provider` selection without deleting saved
+    /// `[[providers]]` entries.
+    pub fn clear_active_provider(&mut self) {
+        self.doc.remove("active_provider");
+    }
+
     /// Remove the embedded credential while preserving the rest of the file.
     pub fn clear_credentials(&mut self) -> rootcause::Result<()> {
         self.doc.remove("credentials");
@@ -378,6 +470,46 @@ impl ConfigForm {
             table.remove(key);
         }
     }
+}
+
+fn harness_inline_table(harness: &HarnessKind) -> toml_edit::InlineTable {
+    let mut table = toml_edit::InlineTable::new();
+    match harness {
+        HarnessKind::ClaudeCode => {
+            table.insert("kind", "claude-code".into());
+        }
+        HarnessKind::Antigravity => {
+            table.insert("kind", "antigravity".into());
+        }
+        HarnessKind::Codex => {
+            table.insert("kind", "codex".into());
+        }
+        HarnessKind::OpenCode => {
+            table.insert("kind", "opencode".into());
+        }
+        HarnessKind::Hermes => {
+            table.insert("kind", "hermes".into());
+        }
+        HarnessKind::Pi => {
+            table.insert("kind", "pi".into());
+        }
+        HarnessKind::AcpRegistry { agent_id } => {
+            table.insert("kind", "acp-registry".into());
+            table.insert("agent_id", agent_id.as_str().into());
+        }
+        HarnessKind::CustomAcp { command, args } => {
+            table.insert("kind", "custom-acp".into());
+            table.insert("command", command.as_str().into());
+            if !args.is_empty() {
+                let mut array = toml_edit::Array::new();
+                for arg in args {
+                    array.push(arg.as_str());
+                }
+                table.insert("args", toml_edit::Value::Array(array));
+            }
+        }
+    }
+    table
 }
 
 fn write_sensitive(path: &Path, contents: &[u8]) -> std::io::Result<()> {

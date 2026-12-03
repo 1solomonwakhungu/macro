@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use super::npm_adapter::NpmAdapter;
 use super::{AgentKind, AgentPreset, Availability, CommandLookup};
 use crate::config::Harness;
@@ -27,5 +29,21 @@ impl AgentPreset for Codex {
 
     fn recognizes(&self, harness: &Harness) -> bool {
         ADAPTER.recognizes(harness)
+    }
+
+    fn binary_path(&self, commands: &dyn CommandLookup) -> Option<PathBuf> {
+        commands.resolve("codex").map(std::path::Path::to_path_buf)
+    }
+
+    fn default_launch(&self) -> (&'static str, &'static [&'static str]) {
+        ("codex-acp", &[])
+    }
+
+    fn diagnostic_note(&self, installed: bool) -> Option<&'static str> {
+        if installed {
+            Some("via npm ACP adapter")
+        } else {
+            Some("Install Codex CLI (`codex`) and `npm`")
+        }
     }
 }

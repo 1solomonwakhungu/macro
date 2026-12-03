@@ -18,6 +18,7 @@
 
 // Agent teammates run only on Linux Macro computers; elsewhere `harness::apply_agent`
 // refuses the hand-off.
+mod acp_registry;
 #[cfg(unix)]
 mod agent_env;
 mod codex_policy;
@@ -36,6 +37,7 @@ mod herdr;
 mod log_file;
 mod outbound;
 mod profiles;
+mod providers;
 mod repository;
 mod retry_delay;
 mod runtime;
@@ -148,6 +150,32 @@ enum Command {
         /// Absolute directory sessions run in; created when missing.
         #[arg(long)]
         workspace: Option<std::path::PathBuf>,
+        /// Provider instance id from `[[providers]]` in `macrod.toml`.
+        #[arg(long, conflicts_with = "provider_json")]
+        provider: Option<String>,
+        /// Path to a JSON file containing a `ProviderInstanceConfig`.
+        #[arg(long)]
+        provider_json: Option<std::path::PathBuf>,
+    },
+    /// Discover and install agents from the official ACP Registry.
+    Registry {
+        #[command(subcommand)]
+        action: RegistryCommand,
+    },
+    /// Inspect or update configured `[[providers]]` in `macrod.toml`.
+    Providers {
+        #[command(subcommand)]
+        action: ProvidersCommand,
+    },
+    /// Probe a custom provider endpoint for available models (reads API key
+    /// from stdin or `MACROD_PROVIDER_API_KEY`, never CLI args).
+    DiscoverModels {
+        /// Base URL of the provider endpoint (`http://` or `https://`).
+        #[arg(long)]
+        base_url: String,
+        /// Wire protocol (`anthropic`, `openai-compatible`, `openai-responses`, `google`).
+        #[arg(long, default_value = "openai-compatible")]
+        protocol: providers::ApiProtocol,
     },
     /// Join this Macro computer to Macro at first boot: write the config,
     /// and claim the pre-approved pairing.
@@ -185,6 +213,52 @@ enum Command {
     /// List this computer's machines: the default config and every named
     /// profile, whether each is paired, and whether a macrod is running it.
     Profiles,
+}
+
+#[derive(clap::Subcommand)]
+enum RegistryCommand {
+    /// List ACP Registry agents and whether each is installed locally.
+    List {
+        /// Override the ACP Registry index URL.
+        #[arg(long)]
+        registry_url: Option<String>,
+    },
+    /// Download, verify, and install an ACP Registry agent under `~/.macrod/tools/`.
+    Install {
+        /// Agent id from the ACP Registry.
+        agent_id: String,
+        /// Override the ACP Registry index URL.
+        #[arg(long)]
+        registry_url: Option<String>,
+    },
+}
+
+#[derive(clap::Subcommand)]
+enum ProvidersCommand {
+    /// Print configured `[[providers]]` as redacted JSON.
+    List {
+        /// Config file; defaults to `~/.macrod/macrod.toml`.
+        #[arg(long, conflicts_with = "profile")]
+        config: Option<PathBuf>,
+        /// Named profile, `~/.macrod/profiles/<name>.toml`.
+        #[arg(long)]
+        profile: Option<ProfileName>,
+    },
+    /// Read a JSON providers payload from stdin and persist it into `macrod.toml`.
+    Set {
+        /// Config file; defaults to `~/.macrod/macrod.toml`.
+        #[arg(long, conflicts_with = "profile")]
+        config: Option<PathBuf>,
+        /// Named profile, `~/.macrod/profiles/<name>.toml`.
+        #[arg(long)]
+        profile: Option<ProfileName>,
+    },
+}
+
+mod provider_env {
+    macro_env_var::maybe_env_var! {
+        pub struct MacrodProviderApiKey;
+    }
 }
 
 /// Why the control panel has no config to serve. Shown as one line.
@@ -316,6 +390,8 @@ async fn main() -> ExitCode {
             profile,
             agent,
             workspace,
+            provider,
+            provider_json,
         }) => {
             // stdout is the event protocol: logs go to stderr, like herdr-acp.
             let _telemetry = telemetry::install(telemetry::Exporter::from_environment());
@@ -325,6 +401,8 @@ async fn main() -> ExitCode {
                 profile,
                 agent,
                 workspace,
+                provider,
+                provider_json,
             })
             .await
             {
@@ -335,6 +413,15 @@ async fn main() -> ExitCode {
                     ExitCode::FAILURE
                 }
             };
+        }
+        Some(Command::Registry { action }) => {
+            return run_registry_command(action).await;
+        }
+        Some(Command::Providers { action }) => {
+            return run_providers_command(action);
+        }
+        Some(Command::DiscoverModels { base_url, protocol }) => {
+            return run_discover_models_command(base_url, protocol).await;
         }
         #[cfg(unix)]
         Some(Command::Enroll {
@@ -511,6 +598,116 @@ async fn main() -> ExitCode {
             }
         }
     }
+}
+
+async fn run_registry_command(action: RegistryCommand) -> ExitCode {
+    let result: rootcause::Result<String> = async {
+        let tools_root = acp_registry::default_tools_root()?;
+        match action {
+            RegistryCommand::List { registry_url } => {
+                let client = acp_registry::AcpRegistryClient::new(registry_url.as_deref())?;
+                let listed = client.list(&tools_root).await?;
+                Ok(serde_json::to_string(&listed).expect("registry listing is plain data"))
+            }
+            RegistryCommand::Install {
+                agent_id,
+                registry_url,
+            } => {
+                let client = acp_registry::AcpRegistryClient::new(registry_url.as_deref())?;
+                let installed = client.install(&agent_id, &tools_root).await?;
+                Ok(serde_json::to_string(&installed).expect("install receipt is plain data"))
+            }
+        }
+    }
+    .await;
+
+    match result {
+        Ok(json) => {
+            println!("{json}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("macrod registry: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run_providers_command(action: ProvidersCommand) -> ExitCode {
+    let result: rootcause::Result<String> = match action {
+        ProvidersCommand::List { config, profile } => service::providers_list_json(config, profile),
+        ProvidersCommand::Set { config, profile } => read_bounded_stdin(1024 * 1024)
+            .and_then(|stdin| service::providers_set_json(config, profile, &stdin)),
+    };
+
+    match result {
+        Ok(json) => {
+            println!("{json}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("macrod providers: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+async fn run_discover_models_command(
+    base_url: String,
+    protocol: providers::ApiProtocol,
+) -> ExitCode {
+    let api_key = if !std::io::stdin().is_terminal() {
+        match read_bounded_stdin(64 * 1024) {
+            Ok(raw) => {
+                let trimmed = raw.trim().to_owned();
+                (!trimmed.is_empty()).then_some(trimmed)
+            }
+            Err(error) => {
+                eprintln!("macrod discover-models: {error}");
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        None
+    }
+    .or_else(|| {
+        provider_env::MacrodProviderApiKey::new()
+            .and_then(|var| var.value().map(str::trim).map(str::to_owned))
+            .filter(|value| !value.is_empty())
+    });
+
+    let api_key = api_key.map(zeroize::Zeroizing::new);
+    match providers::discover_models(&base_url, api_key.as_deref().map(String::as_str), protocol)
+        .await
+    {
+        Ok(discovered) => {
+            println!(
+                "{}",
+                serde_json::to_string(&discovered).expect("model discovery output is plain data")
+            );
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("macrod discover-models: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn read_bounded_stdin(max_bytes: usize) -> rootcause::Result<String> {
+    use std::io::Read as _;
+
+    let mut buffer = Vec::new();
+    std::io::stdin()
+        .take((max_bytes + 1) as u64)
+        .read_to_end(&mut buffer)
+        .context("failed to read stdin")?;
+    if buffer.len() > max_bytes {
+        rootcause::bail!("stdin input exceeded {max_bytes} byte limit");
+    }
+    String::from_utf8(buffer)
+        .context("stdin input is not valid UTF-8")
+        .map_err(Into::into)
 }
 
 /// Log each panic before the default report, so the saved log says why a task

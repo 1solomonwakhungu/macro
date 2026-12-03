@@ -9,7 +9,23 @@ the local ACP process (Claude Code, Codex, ...), and drives native
 
 ## Start here
 
-- `src/main.rs`: module list and the composition root's CLI entrypoint.
+- `src/main.rs`: module list and the composition root's CLI entrypoint,
+  including `detect-agents`, `inspect`, `service`, `registry list|install`,
+  `providers list|set`, and `discover-models`.
+- `src/acp_registry.rs`: official ACP Registry client (`registry.json`,
+  overrideable via `--registry-url` or `MACROD_ACP_REGISTRY_URL`) and local
+  installer into `~/.macrod/tools/<agent-id>/<version>/` supporting `binary`
+  (mandatory SHA-256 verification before extraction, path-traversal and symlink
+  rejection), `npx`, and `uvx` distributions.
+- `src/providers.rs`: T3-style multi-instance `[[providers]]` configuration
+  (custom `base_url`, redacted/zeroized `api_key`, `env_vars` applied last,
+  selectable `HarnessKind` defaulting to `ClaudeCode`), harness env resolution,
+  and `/models` discovery (reading secrets from stdin or
+  `MACROD_PROVIDER_API_KEY`, never CLI args).
+- `src/tui/agent_catalog/`: built-in presets led by Claude Code and Antigravity
+  CLI (`agy acp`), alongside Codex CLI, OpenCode, Hermes, Pi (`pi-acp@0.0.35`),
+  OpenClaw, and Herdr. `macrod detect-agents` returns both backward-compatible
+  `agents` and full `all_presets` diagnostics.
 - `src/config.rs`: `macrod.toml` — the daemon's one input, machine-local only
   (see `config.example.toml`, `default.macrod.toml`). The TUI and
   `macrod service` share `~/.macrod/macrod.toml` (`--config` overrides it),

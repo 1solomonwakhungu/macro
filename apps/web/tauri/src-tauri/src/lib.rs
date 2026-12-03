@@ -519,6 +519,16 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             #[cfg(desktop)]
             desktop::macrod::macrod_inspect,
             #[cfg(desktop)]
+            desktop::macrod::macrod_acp_registry_list,
+            #[cfg(desktop)]
+            desktop::macrod::macrod_acp_registry_install,
+            #[cfg(desktop)]
+            desktop::macrod::macrod_providers_list,
+            #[cfg(desktop)]
+            desktop::macrod::macrod_providers_sync,
+            #[cfg(desktop)]
+            desktop::macrod::macrod_discover_models,
+            #[cfg(desktop)]
             desktop::macrod::macrod_start,
             #[cfg(desktop)]
             desktop::macrod::macrod_stop,
