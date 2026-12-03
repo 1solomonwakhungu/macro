@@ -58,6 +58,12 @@ maybe_env_vars! {
     pub struct CursorApiKeyKmsKeyId;
     /// Dedicated CMK for encrypted Codex OAuth envelopes, injected by infrastructure.
     pub struct CodexOauthKmsKeyId;
+    /// Optional local secret used to encrypt user provider instance secrets
+    /// with AES-256-GCM when AWS KMS is absent (for self-hosted/local setups).
+    pub struct ProviderConfigEncryptionKey;
+    /// Optional toggle (`true` / `false`) allowing provider model discovery
+    /// probes to reach private/loopback hosts (e.g. LAN gateways). Defaults to `false`.
+    pub struct ProviderConfigAllowPrivateHosts;
     pub struct GaMeasurementId;
     pub struct GaApiSecret;
     pub struct MetaPixelId;
@@ -128,6 +134,10 @@ pub struct Config {
     pub cursor_api_key_kms_key_id: CursorApiKeyKmsKeyId,
     /// Dedicated Codex envelope encryption CMK; absent deployments return 503 for Codex.
     pub codex_oauth_kms_key_id: CodexOauthKmsKeyId,
+    /// Optional local AES-256-GCM secret for user provider configurations.
+    pub provider_config_encryption_key: ProviderConfigEncryptionKey,
+    /// Whether provider model discovery allows private/loopback hosts (default `false`).
+    pub provider_config_allow_private_hosts: ProviderConfigAllowPrivateHosts,
     /// The port to listen for HTTP requests on.
     #[macro_config_default(8080)]
     pub port: usize,
@@ -259,6 +269,38 @@ impl Config {
                     .and_then(|value| nonblank_value(Some(value)))
             })
             .map(str::to_owned)
+    }
+
+    /// Resolve the optional local provider encryption key, checking process env
+    /// fallback when `APP_SECRETS_JSON` is present.
+    pub(crate) fn provider_config_encryption_key(&self) -> Option<String> {
+        let process = ProviderConfigEncryptionKey::new();
+        nonblank_value(self.provider_config_encryption_key.value())
+            .or_else(|| {
+                process
+                    .as_ref()
+                    .and_then(ProviderConfigEncryptionKey::value)
+                    .and_then(|value| nonblank_value(Some(value)))
+            })
+            .map(str::to_owned)
+    }
+
+    /// Whether provider model discovery may target private/loopback hosts.
+    pub(crate) fn provider_config_allow_private_hosts(&self) -> anyhow::Result<bool> {
+        let process = ProviderConfigAllowPrivateHosts::new();
+        let raw = nonblank_value(self.provider_config_allow_private_hosts.value()).or_else(|| {
+            process
+                .as_ref()
+                .and_then(ProviderConfigAllowPrivateHosts::value)
+                .and_then(|value| nonblank_value(Some(value)))
+        });
+        match raw.map(str::trim) {
+            None | Some("false") => Ok(false),
+            Some("true") => Ok(true),
+            Some(other) => anyhow::bail!(
+                "PROVIDER_CONFIG_ALLOW_PRIVATE_HOSTS must be true or false, not {other:?}"
+            ),
+        }
     }
 
     /// The key that signs and verifies account-link OAuth state.

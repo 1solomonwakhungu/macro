@@ -232,6 +232,9 @@ pub(crate) struct ApiContext {
     pub bots: Arc<BotsServiceType>,
     /// Owner-bound Codex OAuth lifecycle and cloud target settings.
     pub codex_connection: Option<Arc<dyn codex_connection::domain::ConnectionService>>,
+    /// Per-user AI provider & harness configurations (built-in CLIs, ACP
+    /// Registry, and custom URL + API key endpoints).
+    pub provider_configs: Arc<dyn provider_configs::domain::ProviderConfigService>,
     pub macro_cache_client: Arc<MacroCache>,
     pub document_storage_service_client:
         Arc<document_storage_service_client::DocumentStorageServiceClient>,

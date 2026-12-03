@@ -2396,6 +2396,7 @@ dependencies = [
  "notification",
  "onboarding",
  "passwords",
+ "provider_configs",
  "rand 0.9.4",
  "rate_limit",
  "redis",
