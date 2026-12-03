@@ -587,7 +587,7 @@ service. `TEAM_AGENTS_SCREENSHOT_DIR` also copies its screenshots there. It laun
 `--disable-web-security` because the scripted services answer for other origins:
 `bunx playwright test --config src/features/settings/browser-test/team-agents/playwright.config.ts`.
 
-Members rows (owners, admins, members and agents) share one shape at every width, like a Machines row: picture, name, email, one summary line (role · plan, plus **Pro at renewal** or **No CRM access** when they apply; an agent's status), and a ⋯ that holds everything the viewer can change in the order plan, role, CRM access (named `CRM access for <name>`), Remove. The ⋯ is a `Dropdown` on desktop and a `MobileDrawer` sheet on touch, switched in `TeamMembers.tsx`. The person rows, their ⋯ and the Remove confirmation are `TeamMemberRoster` there, driven by props; Billing Lab's Team settings renders it over fixtures, so keep the page's queries and mutations out of it. A setting the viewer can't change stays in place, disabled, with its reason written under it; don't use `disabledReason` there, whose tooltip takes the Escape that should close the menu. Names and emails wrap on rows under 480px, as Machines' names do, breaking an address before its `@`. Person rows are keyed by `user_id` (`Key`), so a refetch keeps each row and an open ⋯; don't give `useTeamQuery` `reconcile`, which writes into TanStack's cached object and so into the remove mutation's rollback snapshot. The same suite checks the rows at 1440, 820 (touch), 390, 360 and 320px, and each ⋯ item for owner, admin, member and agent rows. CRM settings' **Who can use CRM** (`views/crm-member-access.tsx`, which CRM receives as `CrmContext.MemberAccess`) lists the same person rows with `TeamMemberRow` and a CRM access switch, sharing Members' roster helpers in `primitives/team-roster.ts`; keep the two lists on those helpers. The suite's `?crm` page checks a change there seen in the ⋯ and back, a failed save and its retry, admins, and that members and flag-off owners see no list.
+Members rows (owners, admins, members and agents) share one shape at every width, like a Machines row: picture, name, email, one summary line (role, plus **No CRM access** when it applies; an agent's status), and a ⋯ that holds everything the viewer can change in the order role, CRM access (named `CRM access for <name>`), Remove. The ⋯ is a `Dropdown` on desktop and a `MobileDrawer` sheet on touch, switched in `TeamMembers.tsx`. The person rows, their ⋯ and the Remove confirmation are `TeamMemberRoster` there, driven by props; keep the page's queries and mutations out of it. A setting the viewer can't change stays in place, disabled, with its reason written under it; don't use `disabledReason` there, whose tooltip takes the Escape that should close the menu. Names and emails wrap on rows under 480px, as Machines' names do, breaking an address before its `@`. Person rows are keyed by `user_id` (`Key`), so a refetch keeps each row and an open ⋯; don't give `useTeamQuery` `reconcile`, which writes into TanStack's cached object and so into the remove mutation's rollback snapshot. The same suite checks the rows at 1440, 820 (touch), 390, 360 and 320px, and each ⋯ item for owner, admin, member and agent rows. CRM settings' **Who can use CRM** (`views/crm-member-access.tsx`, which CRM receives as `CrmContext.MemberAccess`) lists the same person rows with `TeamMemberRow` and a CRM access switch, sharing Members' roster helpers in `primitives/team-roster.ts`; keep the two lists on those helpers. The suite's `?crm` page checks a change there seen in the ⋯ and back, a failed save and its retry, admins, and that members and flag-off owners see no list.
 
 A task's phone Time sheet (the real `TaskTimeSheet` over entries held in
 memory) has a backend-free light/dark regression: every entry, one's own
@@ -1424,14 +1424,14 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
 - Keep Macro computers (`features/settings/computers`) team-only. Gate purchase
   and Claude account surfaces with `useMacroComputersRollout`
   (`@queries/computers/computers`: the backend's `enable-macro-computers` plus
-  dev allowlist answer, never a client PostHog read); keep existing lists in Runtimes and Billing and
+  dev allowlist answer, never a client PostHog read); keep existing lists in Runtimes and
   management actions available with rollout off. `useTeamComputers` loads by
   team membership and exposes `canPurchase` separately. Members read; admins
-  buy and manage. Show the exact price before buying, send one `purchaseKey`
-  per Buy dialog on every retry and a new one only after a declined card,
+  buy and manage. Send one `purchaseKey`
+  per Buy dialog on every retry,
   wait in the dialog up to five seconds for the computer (or agent) to come
-  up (`computers/primitives/wait-for-progress.ts`), offer no power,
-  billing or release while `purchasing`, confirm Restore before billing again,
+  up (`computers/primitives/wait-for-progress.ts`), offer no power
+  or release while `purchasing`,
   and release only after the computer's name is typed. A row's usage line
   (`computers/components/computer-usage.tsx`, `useComputerUsageQuery`) never
   holds the row back: a pending or failed read shows none. See the
@@ -2130,16 +2130,6 @@ Tauri replaces arrays when merging platform configuration. Keep the other macOS
 window settings aligned with `tauri/src-tauri/tauri.conf.json` when changing the
 shared window. Verify with the [Finder-drop walkthrough](../../docs/agent-guide/documents.md#desktop-file-drops).
 
-## Subscription offers
-
-Use `useTrialEligibilityQuery` for trial copy and checkout terms in Billing,
-paywall, and onboarding. Never infer first-subscription eligibility from Free
-access or legacy `hasTrialed`; show trial copy only for confirmed eligibility,
-and keep Pro checkout disabled while eligibility is unknown. Refresh the offer
-on focus/reconnect; route existing subscriptions to billing management. Keep
-known management access through refetch failures, but hide unconfirmed trials.
-Reset rejected checkout offers before refetching eligibility.
-
 ## Native commands
 
 Over-the-air bundles reach native apps older than the commands they call.
@@ -2432,24 +2422,10 @@ phone:
 Set `COMPUTERS_SCREENSHOT_DIR` to also save each step's screenshot there; the setup
 notice test then also records a video of its path (`test-results/*/video.webm`).
 
-Use the existing Billing route's `SubscriptionStatus.billing` for actual seat,
-computer, total and next-invoice amounts; never calculate a bill from catalog
-quotes. Format provider minor units using currency precision and Stripe's
-ISK/UGX wire-format exceptions.
-`TeamBillingBreakdown` renders provider lines behind `useMacroComputersRollout`; a
-null breakdown keeps the existing plan and computers UI. With the flag off the
-backend returns no breakdown and the page shows only the plan.
-
-Reuse `PriceBreakdown` for Macro computer purchase and
-subscription billing: item/spec subline/amount, divider, total and billing note.
-Keep included rows visible, use GiB throughout, and size confirmation/release
-dialogs to content. Billing renders each computer once and uses provider amounts;
-show a differing catalog price as context without replacing a subscribed charge.
-
 ### Capacity
 
 Computer offers expose `soldOut` availability. Use generated auth types. Show `waiting_for_capacity`
-as a capacity wait with its translated hint in Runtimes and Billing, including
+as a capacity wait with its translated hint in Runtimes, including
 on mobile; retain power controls and polling while waiting.
 
 ## Interface icons
