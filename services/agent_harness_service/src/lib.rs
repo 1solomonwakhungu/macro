@@ -91,6 +91,7 @@ use agent_harness::domain::trigger_router::{
 use agent_harness::inbound::model_load::AgentModelsRouterState;
 use agent_harness::inbound::repositories::AgentRepositoriesRouterState;
 use agent_harness::inbound::runtime_gateway::RuntimeGatewayState;
+use agent_harness::inbound::runtime_providers::{RuntimeProvidersState, runtime_providers_router};
 use agent_harness::inbound::tool_approvals::{ToolApprovalsRouterState, tool_approvals_router};
 use agent_harness::outbound::agent_prompt_composer::LexicalAgentPromptComposer;
 use agent_harness::outbound::calendar_time_zones::CalendarTimeZones;
@@ -667,12 +668,46 @@ pub async fn run() -> anyhow::Result<()> {
     )
     .await
     .context("failed to build the in-memory agent tool context")?;
+    // Per-user AI provider configurations (decrypt-only KMS + optional local
+    // AES-256-GCM key for self-hosted setups without AWS KMS). Drives both
+    // paired `macrod` provider sync (`GET /runtime/providers`) and unified
+    // workspace AI routing across in-memory sessions, model discovery, and
+    // cognition chat/completions.
+    let local_provider_cipher = config
+        .provider_config_encryption_key()
+        .as_deref()
+        .map(provider_configs::outbound::LocalProviderSecretCipher::from_secret)
+        .transpose()
+        .map_err(|_| anyhow::anyhow!("PROVIDER_CONFIG_ENCRYPTION_KEY is invalid"))?;
+    let provider_secret_cipher = provider_configs::outbound::HybridProviderSecretCipher::new(
+        Some(provider_configs::outbound::KmsProviderSecretCipher::new(
+            AwsKmsCiphertexts::decrypting(aws_sdk_kms::Client::new(&aws_config)),
+        )),
+        local_provider_cipher,
+    );
+    let provider_configs_service: Arc<dyn provider_configs::domain::ProviderConfigService> =
+        Arc::new(provider_configs::domain::ProviderConfigServiceImpl::new(
+            provider_configs::outbound::PgProviderConfigRepo::new(pool.clone()),
+            provider_secret_cipher,
+            provider_configs::outbound::HttpModelDiscovery::new(false).map_err(|error| {
+                anyhow::anyhow!("failed to initialize provider model discovery client: {error}")
+            })?,
+            provider_configs::outbound::CachedAcpRegistryClient::new().map_err(|error| {
+                anyhow::anyhow!("failed to initialize ACP registry client: {error}")
+            })?,
+        ));
+    let user_providers: Arc<dyn agent_inmem::domain::user_providers::UserProviderResolver> =
+        Arc::new(model_providers::ProviderConfigUserResolver::new(
+            Arc::clone(&provider_configs_service),
+        ));
+
     let cognition_runtime = agent_harness_service::cognition::build(
         cognition_config,
         pool.clone(),
         event_broker_tracker.clone(),
         import_jobs.clone(),
         &connectors,
+        Arc::clone(&user_providers),
     )
     .await
     .context("failed to compose cognition APIs")?;
@@ -1061,8 +1096,9 @@ pub async fn run() -> anyhow::Result<()> {
         Arc::new(McpToolCatalog::new(Arc::clone(&mcp_connector)));
     let sessions = sessions.with_tool_catalog(Arc::clone(&tool_catalog));
 
-    let mut inmem_engine =
-        RigTurnEngine::new(pool.clone(), tool_context.clone()).with_gate(owner_tool_gate);
+    let mut inmem_engine = RigTurnEngine::new(pool.clone(), tool_context.clone())
+        .with_gate(owner_tool_gate)
+        .with_user_providers(Arc::clone(&user_providers));
     let gemini_4_key = config.gemini_4_api_key();
     if let Some(key) = gemini_4_key {
         let carbon_enabled =
@@ -1135,6 +1171,7 @@ pub async fn run() -> anyhow::Result<()> {
         mcp_connector,
         Arc::clone(&inmem_model_access),
     )
+    .with_user_providers(Arc::clone(&user_providers))
     .with_session_funding(session_funding.clone())
     .with_dev_commands(enable_dev_commands);
     // Every Gemini model replays its thought signatures through this store.
@@ -2127,7 +2164,8 @@ pub async fn run() -> anyhow::Result<()> {
                         Some(Arc::clone(&inmem_model_engine)),
                         config.inmem_model.clone(),
                         Arc::clone(&inmem_model_access),
-                    ),
+                    )
+                    .with_user_providers(Arc::clone(&user_providers)),
                     CursorModels::new(cursor_keys.clone(), cursor_api_base_url()),
                     macrod_models.clone(),
                     model_probe_timeout,
@@ -2142,7 +2180,8 @@ pub async fn run() -> anyhow::Result<()> {
             Some(inmem_model_engine),
             config.inmem_model.clone(),
             inmem_model_access,
-        ),
+        )
+        .with_user_providers(Arc::clone(&user_providers)),
         CursorModels::new(cursor_keys, cursor_api_base_url()),
         macrod_models,
         PgKnownModels::new(pool.clone()),
@@ -2486,6 +2525,10 @@ pub async fn run() -> anyhow::Result<()> {
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     )
     .context("invalid macrod telemetry assertion configuration")?;
+    let runtime_providers = runtime_providers_router(RuntimeProvidersState::new(
+        Arc::clone(&provider_configs_service),
+        MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+    ));
     let http_shutdown = service_shutdown.clone();
     let http = tokio::spawn(async move {
         if let Err(error) = api::setup_and_serve(
@@ -2498,6 +2541,7 @@ pub async fn run() -> anyhow::Result<()> {
                 repositories_state,
                 changes_state,
             )
+            .with_runtime_providers(runtime_providers)
             .with_agent_correlation(correlation)
             .with_activity(agent_activity)
             .with_sharing(sharing)

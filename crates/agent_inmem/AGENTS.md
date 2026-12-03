@@ -60,6 +60,10 @@ milliseconds instead of waiting on container provisioning.
 - `src/domain/model_access.rs` (`SessionModels`) and `AgentState::turn_funding`:
   an agent with its own usable API key (`agent_api_keys`) runs every turn on
   it without admission, and its session offers only that provider's models.
+- `src/domain/user_providers.rs` (`UserProviderResolver`) and
+  `src/domain/model_options.rs`: advertises user-configured custom provider
+  models (`<slug>/<model-id>`) grouped by provider display name and routes turns
+  (including Auto default workspace AI fallback) via `AgentLoop::with_custom_provider`.
 
 ## Scope
 

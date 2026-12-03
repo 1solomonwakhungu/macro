@@ -12,11 +12,16 @@ and usage metering.
 - `src/agent_loop.rs`: `AgentLoop`/`Session` — runs a turn, dispatches tool
   calls, loops until a final response.
 - `src/model/`: provider adapters (`anthropic.rs`, `openai.rs`, `gemini.rs`)
-  behind `model/router.rs` (the Gemini client's host is
+  behind `model/router.rs` (including per-request custom endpoints via
+  `ModelRouter::from_custom_provider` / `with_custom_provider` across Anthropic,
+  OpenAI-compatible, OpenAI Responses, and Google protocols; the Gemini client's host is
   `macro_service_urls`' `GoogleGenerativeAiApiUrl`, so a local stack can
   point it at `crates/model_emulator`), plus `predefined_model.rs`/`speed.rs` (the
   product-facing model/speed vocabulary) and `metering.rs` (usage recording
   hook into `ai_usage`).
+- `AgentLoop::with_custom_provider` and `*_with_router` helpers in
+  `src/completion.rs` / `src/structured_output.rs` route turns and one-shot
+  completions to a caller-supplied endpoint without requiring global env keys.
 - `AgentLoop::with_streamed_tool_calls` opts hosts into early tool-call
   announcements and argument deltas; the accumulator persists only final calls.
   When an invalid-call retry throws a reply away, its announced calls never

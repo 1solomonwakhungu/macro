@@ -10,7 +10,12 @@ merge/link flows.
 ## Start here
 
 - `src/api.rs`: route module list (`login`, `oauth`, `oauth2`, `session`,
-  `jwt`, `webhooks`, `signup_policy`, `codex`, `cursor_api_key`, `merge`, ...).
+  `jwt`, `webhooks`, `signup_policy`, `codex`, `cursor_api_key`, `providers`, `merge`, ...).
+  `src/api/providers.rs` exposes the per-user AI provider configuration API
+  (dual-mounted at `/providers` and `/auth/providers`, backed by
+  `crates/provider_configs`, with optional local AES-256-GCM encryption via
+  `PROVIDER_CONFIG_ENCRYPTION_KEY` and SSRF override via
+  `PROVIDER_CONFIG_ALLOW_PRIVATE_HOSTS`).
 - `src/service/signup_policy/`: `SignupPolicy` built at startup; enforced
   authoritatively by the FusionAuth `user.create` webhook
   (`src/api/webhooks`), not by the public precheck routes.

@@ -48,6 +48,7 @@ use crate::domain::entity_routing::{EntityRoutingPolicy, NoEntityRouting};
 use crate::domain::skill_routing::{NoSkillRouting, SessionSkills, SkillRoutingPolicy};
 use crate::domain::tool_gate::{NativeToolGate, NativeToolVerdict, UngatedNativeTools};
 use crate::domain::turn_docs::SessionDocs;
+use crate::domain::user_providers::{NoUserProviders, UserProviderResolver};
 use crate::inbound::ask_user::{AskUser, AskUserContext};
 
 #[path = "outbound/rig_engine/opener.rs"]
@@ -89,6 +90,7 @@ pub struct RigTurnEngine {
     gate: Arc<dyn NativeToolGate>,
     gemini_4_client: Option<Gemini4Client>,
     supported_models: Vec<&'static str>,
+    user_providers: Arc<dyn UserProviderResolver>,
 }
 
 impl RigTurnEngine {
@@ -115,7 +117,15 @@ impl RigTurnEngine {
             gate: Arc::new(UngatedNativeTools),
             gemini_4_client: None,
             supported_models: crate::domain::models::advertised_models(&[]),
+            user_providers: Arc::new(NoUserProviders),
         }
+    }
+
+    /// Resolve per-user custom AI provider endpoints for turns.
+    #[must_use]
+    pub fn with_user_providers(mut self, resolver: Arc<dyn UserProviderResolver>) -> Self {
+        self.user_providers = resolver;
+        self
     }
 
     /// Ask `gate` before each of Macro's own tools runs.
@@ -441,6 +451,7 @@ impl TurnEngine for RigTurnEngine {
         let tool_context = self.tool_context.clone();
         let gate = Arc::clone(&self.gate);
         let gemini_4_client = self.gemini_4_client.clone();
+        let user_providers = Arc::clone(&self.user_providers);
         let metering = agent::MeteringContext::current();
         // A turn whose content is withheld keeps it withheld in its task.
         let withheld = genai_telemetry::content_withheld();
@@ -448,13 +459,50 @@ impl TurnEngine for RigTurnEngine {
             withheld,
             agent::MeteringContext::carry(metering, async move {
                 let mut request = request;
-                let Some(model) = select_auto_model(auto_model.as_ref(), &request).await else {
-                    return;
+                // If the session is on Auto and the user configured a default
+                // workspace AI provider, route directly to it before probing
+                // Macro's built-in Auto classifier.
+                let custom_provider = if request.model == crate::domain::models::AUTO_MODEL
+                    && request.funding.agent_key().is_none()
+                {
+                    if let Some(default_provider) = user_providers
+                        .resolve_for_model(&request.owner, &request.model, true)
+                        .await
+                    {
+                        request.model = default_provider.model.clone();
+                        Some(default_provider)
+                    } else {
+                        let Some(model) = select_auto_model(auto_model.as_ref(), &request).await
+                        else {
+                            return;
+                        };
+                        request.model = model;
+                        None
+                    }
+                } else {
+                    let Some(model) = select_auto_model(auto_model.as_ref(), &request).await else {
+                        return;
+                    };
+                    request.model = model;
+                    if request.funding.agent_key().is_none() {
+                        let allow_default_fallback = agent::ModelRouter::shared().is_err();
+                        user_providers
+                            .resolve_for_model(
+                                &request.owner,
+                                &request.model,
+                                allow_default_fallback,
+                            )
+                            .await
+                    } else {
+                        None
+                    }
                 };
-                request.model = model;
-                // Every Gemini model replays through one path; any other
-                // model reads the plain history.
-                if is_gemini_model(&request.model) {
+                if let Some(resolved) = &custom_provider {
+                    request.model = resolved.model.clone();
+                }
+                // Every built-in Gemini model replays through one path; custom
+                // provider turns and non-Gemini models read plain history.
+                if custom_provider.is_none() && is_gemini_model(&request.model) {
                     let mut gemini = request
                         .gemini
                         .take()
@@ -487,6 +535,7 @@ impl TurnEngine for RigTurnEngine {
                     docs: &session_docs,
                     entities: entities_routed,
                     gemini_4_client: gemini_4_client.as_ref(),
+                    custom_provider,
                 };
                 let turn = Box::pin(drive_turn(
                     &memory,
@@ -572,6 +621,7 @@ async fn routes_entities(policy: &dyn EntityRoutingPolicy, request: &TurnRequest
 /// loaded already), and the SDK areas its request needs.
 struct TurnRouting<'a> {
     gemini_4_client: Option<&'a Gemini4Client>,
+    custom_provider: Option<crate::domain::user_providers::ResolvedUserProvider>,
     routes: bool,
     sessions: &'a SessionSkills,
     docs: &'a SessionDocs,
@@ -679,9 +729,11 @@ async fn drive_turn(
     // key pays for goes without one; so does a reply read only once it is
     // finished, which gains nothing from it.
     let frontier = requires_gemini_4_client(&model);
-    // An opener's text is not part of Gemini's signed native response.
+    // An opener's text is not part of Gemini's signed native response, and
+    // custom-provider turns run solely on the user's configured endpoint.
     let opening = !summarizing
         && !frontier
+        && routing.custom_provider.is_none()
         && funding.agent_key().is_none()
         && delivery == ReplyDelivery::Streamed;
 
@@ -864,10 +916,15 @@ async fn drive_turn(
     // rig's spans too would report each turn twice.
     // Calls stream as the model writes them, so the transcript shows a call
     // from the moment it is named rather than once its arguments are whole.
+    let effective_speed = if routing.custom_provider.is_some() {
+        agent::ModelSpeed::Standard
+    } else {
+        speed
+    };
     let mut agent_loop = AgentLoop::new(base_context.recorder.clone())
         .with_model(&model)
         .with_reasoning_effort(reasoning_effort)
-        .with_speed(speed)?
+        .with_speed(effective_speed)?
         .with_genai_telemetry(false)
         .with_streamed_tool_calls()
         .with_tool_result_limit(tool_results.clone());
@@ -883,7 +940,14 @@ async fn drive_turn(
             agent_loop = agent_loop.with_provider_api_key(key.key.expose())?;
             usage_ctx.with_agent_api_key(key.bot_id)
         }
-        None => usage_ctx,
+        None => {
+            if let Some(custom) = routing.custom_provider {
+                agent_loop = agent_loop
+                    .with_model(&custom.model)
+                    .with_custom_provider(custom.endpoint)?;
+            }
+            usage_ctx
+        }
     };
     let mut reviewed_tools = Vec::new();
     if let Some(reviewer) = reviewer.filter(|_| !summarizing) {

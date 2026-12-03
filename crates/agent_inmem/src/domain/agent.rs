@@ -60,6 +60,7 @@ use crate::domain::user_input::{
     SharedUserInputRequester, UserInputError, UserInputOutcome, UserInputRequest,
     UserInputRequester,
 };
+use crate::domain::user_providers::UserProviderResolver;
 use agent_client_protocol::schema::v1::McpServer as AcpMcpServer;
 use mcp_toolset::RemoteMcpToolSet;
 
@@ -161,6 +162,9 @@ pub struct AgentState {
     pub funding: SessionFunding,
     /// Current model permissions for the trusted session owner.
     pub model_access: Arc<dyn InMemModelAccess>,
+    /// User-configured custom AI provider resolver for advertising and
+    /// selecting `<slug>/<model-id>` models.
+    pub user_providers: Arc<dyn UserProviderResolver>,
     /// Private Gemini replay storage.
     pub gemini_replays: Option<Arc<dyn GeminiReplayStore>>,
     /// Conversation state, shared with the manager so it survives reattach.
@@ -382,13 +386,15 @@ impl AgentState {
         })
     }
 
-    fn session_config_options(&self, access: SessionModels) -> Vec<SessionConfigOption> {
+    async fn session_config_options(&self, access: SessionModels) -> Vec<SessionConfigOption> {
+        let user_models = self.user_providers.list_models(&self.owner).await;
         let Some(session) = self.store.get(&self.session_id) else {
             return Vec::new();
         };
-        crate::domain::model_options::session_config_options(
+        crate::domain::model_options::session_config_options_with_user_models(
             &session.model,
             &access.models(self.engine.supported_models()),
+            &user_models,
             session.reasoning_effort,
             session.speed,
         )
@@ -754,10 +760,15 @@ pub async fn serve(state: Arc<AgentState>, acp: AcpChannel) -> Result<(), AcpErr
                         Ok(access) => access,
                         Err(error) => return responder.respond_with_error(error),
                     };
-                    if let Some(model) = state
+                    let current_model = state
                         .store
                         .get(&state.session_id)
-                        .map(|session| session.model.clone())
+                        .map(|session| session.model.clone());
+                    if let Some(model) = current_model
+                        && !state
+                            .user_providers
+                            .supports_model(&state.owner, &model)
+                            .await
                     {
                         state.set_model(
                             access
@@ -768,10 +779,9 @@ pub async fn serve(state: Arc<AgentState>, acp: AcpChannel) -> Result<(), AcpErr
                     let acp_id = SessionId::new(macro_uuid::generate_uuid_v7().to_string());
                     state.bind_acp_session(acp_id.clone(), false);
                     state.start_connect_mcp(request.mcp_servers);
-                    let responded = responder.respond(
-                        NewSessionResponse::new(acp_id.clone())
-                            .config_options(state.session_config_options(access)),
-                    );
+                    let options = state.session_config_options(access).await;
+                    let responded = responder
+                        .respond(NewSessionResponse::new(acp_id.clone()).config_options(options));
                     advertise_commands(&state, &connection, acp_id);
                     responded
                 }
@@ -787,10 +797,15 @@ pub async fn serve(state: Arc<AgentState>, acp: AcpChannel) -> Result<(), AcpErr
                         Ok(access) => access,
                         Err(error) => return responder.respond_with_error(error),
                     };
-                    if let Some(model) = state
+                    let current_model = state
                         .store
                         .get(&state.session_id)
-                        .map(|session| session.model.clone())
+                        .map(|session| session.model.clone());
+                    if let Some(model) = current_model
+                        && !state
+                            .user_providers
+                            .supports_model(&state.owner, &model)
+                            .await
                     {
                         state.set_model(
                             access
@@ -804,10 +819,9 @@ pub async fn serve(state: Arc<AgentState>, acp: AcpChannel) -> Result<(), AcpErr
                     // `domain::replay`).
                     state.bind_acp_session(request.session_id.clone(), true);
                     state.start_connect_mcp(request.mcp_servers);
-                    let responded = responder.respond(
-                        ResumeSessionResponse::new()
-                            .config_options(state.session_config_options(access)),
-                    );
+                    let options = state.session_config_options(access).await;
+                    let responded =
+                        responder.respond(ResumeSessionResponse::new().config_options(options));
                     advertise_commands(&state, &connection, request.session_id);
                     responded
                 }
@@ -931,15 +945,21 @@ pub async fn serve(state: Arc<AgentState>, acp: AcpChannel) -> Result<(), AcpErr
                             // A composer opened before a model retired still names it.
                             let value = value.to_string();
                             let value = current_model(&value);
-                            if !state.engine.supported_models().contains(&value) {
-                                return responder.respond_with_error(
-                                    AcpError::invalid_params().data("unsupported model"),
-                                );
-                            }
-                            if !access.allows(value) {
-                                return responder.respond_with_error(model_access_error(
-                                    ModelAccessError::Forbidden,
-                                ));
+                            let is_user_provider_model = state
+                                .user_providers
+                                .supports_model(&state.owner, value)
+                                .await;
+                            if !is_user_provider_model {
+                                if !state.engine.supported_models().contains(&value) {
+                                    return responder.respond_with_error(
+                                        AcpError::invalid_params().data("unsupported model"),
+                                    );
+                                }
+                                if !access.allows(value) {
+                                    return responder.respond_with_error(model_access_error(
+                                        ModelAccessError::Forbidden,
+                                    ));
+                                }
                             }
                             state.set_model(value.to_owned());
                         }
@@ -988,9 +1008,8 @@ pub async fn serve(state: Arc<AgentState>, acp: AcpChannel) -> Result<(), AcpErr
                             );
                         }
                     }
-                    responder.respond(SetSessionConfigOptionResponse::new(
-                        state.session_config_options(access),
-                    ))
+                    let options = state.session_config_options(access).await;
+                    responder.respond(SetSessionConfigOptionResponse::new(options))
                 }
             },
             agent_client_protocol::on_receive_request!(),

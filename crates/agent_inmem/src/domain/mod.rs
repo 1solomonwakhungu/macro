@@ -26,3 +26,5 @@ pub mod tool_stream;
 /// Where a turn's SDK documentation sits: on the request that asked for it.
 pub mod turn_docs;
 pub mod user_input;
+/// User-configured custom AI provider resolution for in-memory sessions.
+pub mod user_providers;

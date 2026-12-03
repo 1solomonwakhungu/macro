@@ -108,6 +108,7 @@ pub async fn build(
     event_broker_tracker: TaskTracker,
     import_jobs: ai_tools::ImportJobs,
     composed: &connectors::composition::Composed,
+    user_providers: Arc<dyn agent_inmem::domain::user_providers::UserProviderResolver>,
 ) -> anyhow::Result<CognitionRuntime> {
     let public_url = macro_service_urls::CognitionPublicUrl::new()?;
     let aws_config = macro_aws_config::get_macro_aws_config().await;
@@ -558,7 +559,8 @@ pub async fn build(
     let tool_free_completions = Arc::new(
         crate::cognition::service::structured_completion::ToolFreeCompletionService::new(
             recorder.clone(),
-        ),
+        )
+        .with_user_providers(Arc::clone(&user_providers)),
     );
 
     // The import pipeline: staged/imported external items, Slack discovery,
@@ -986,6 +988,7 @@ pub async fn build(
         ai_admission: tool_service_context.admission.clone(),
         decisions,
         tool_free_completions,
+        user_providers,
         internal_api_key: config.internal_api_key.clone(),
         config: Arc::new(config),
         notification_ingress_service,

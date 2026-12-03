@@ -805,19 +805,16 @@ pub struct AcpRegistryCatalogResponse {
 /// Decrypted provider configuration payload synced over TLS to a paired
 /// `macrod` daemon via `GET /runtime/providers`.
 ///
-/// Field names align with `coding_agent_worker::providers::ProviderSyncEntry`
-/// while carrying pre-resolved harness environment variables.
+/// Field names match `coding_agent_worker::providers::ProviderSyncEntry`
+/// (`#[serde(deny_unknown_fields)]`) exactly so `macrod` can deserialize the
+/// response directly while receiving pre-resolved harness environment variables.
 #[derive(Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RuntimeProviderConfig {
     /// Provider slug (matches `macrod` `ProviderSyncEntry.id`).
     pub id: String,
-    /// Database UUIDv7 identifier of the instance.
-    pub instance_id: Uuid,
     /// Display name.
     pub display_name: String,
-    /// Provider kind.
-    pub provider_kind: ProviderKind,
     /// ACP harness kind.
     pub harness: HarnessKind,
     /// Wire API protocol.
@@ -828,6 +825,10 @@ pub struct RuntimeProviderConfig {
     /// Decrypted API key, when configured.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub api_key: Option<String>,
+    /// Explicitly tells `macrod` to clear any locally cached API key when the
+    /// backend provider has no stored key.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub clear_api_key: bool,
     /// Fully resolved environment variables for launching the harness (protocol
     /// defaults + non-secret overrides + decrypted secret overrides).
     #[serde(default)]
@@ -840,29 +841,22 @@ pub struct RuntimeProviderConfig {
     pub default_model: Option<String>,
     /// Whether this provider is enabled.
     pub enabled: bool,
-    /// Whether this provider is marked as default for workspace AI.
-    pub is_default_for_workspace_ai: bool,
 }
 
 impl fmt::Debug for RuntimeProviderConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("RuntimeProviderConfig")
             .field("id", &self.id)
-            .field("instance_id", &self.instance_id)
             .field("display_name", &self.display_name)
-            .field("provider_kind", &self.provider_kind)
             .field("harness", &self.harness)
             .field("api_protocol", &self.api_protocol)
             .field("base_url", &self.base_url)
             .field("has_api_key", &self.api_key.is_some())
+            .field("clear_api_key", &self.clear_api_key)
             .field("env_var_keys", &self.env_vars.keys().collect::<Vec<_>>())
             .field("models", &self.models)
             .field("default_model", &self.default_model)
             .field("enabled", &self.enabled)
-            .field(
-                "is_default_for_workspace_ai",
-                &self.is_default_for_workspace_ai,
-            )
             .finish()
     }
 }
@@ -881,24 +875,23 @@ impl From<&DecryptedProviderInstance> for RuntimeProviderConfig {
                 models.push(model.id.clone());
             }
         }
+        let api_key = decrypted
+            .secrets
+            .api_key
+            .as_ref()
+            .map(|key| key.as_str().to_owned());
         Self {
             id: decrypted.instance.slug.clone(),
-            instance_id: decrypted.instance.id,
             display_name: decrypted.instance.display_name.clone(),
-            provider_kind: decrypted.instance.provider_kind,
             harness: decrypted.instance.harness.clone(),
             api_protocol: decrypted.instance.api_protocol,
             base_url: decrypted.instance.base_url.clone(),
-            api_key: decrypted
-                .secrets
-                .api_key
-                .as_ref()
-                .map(|key| key.as_str().to_owned()),
+            clear_api_key: api_key.is_none(),
+            api_key,
             env_vars: resolve_harness_env(decrypted),
             models,
             default_model: decrypted.instance.default_model_id.clone(),
             enabled: decrypted.instance.enabled,
-            is_default_for_workspace_ai: decrypted.instance.is_default_for_workspace_ai,
         }
     }
 }

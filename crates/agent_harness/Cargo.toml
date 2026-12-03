@@ -71,6 +71,7 @@ notification = { path = "../notification" }
 shared_entity_registry = { path = "../entity_registry/shared_entity_registry" }
 messages = { path = "../messages", features = ["broker", "ports"] }
 opentelemetry = { workspace = true, features = ["trace"] }
+provider_configs = { path = "../provider_configs" }
 reqwest = { workspace = true }
 redis = { workspace = true, features = ["aio", "tokio-comp"] }
 rand = { workspace = true }
@@ -113,6 +114,7 @@ bot_id = { path = "../bot_id", features = ["test-utils"] }
 connectors = { path = "../connectors", features = ["test-fakes"] }
 harness_id = { path = "../harness_id", features = ["test-utils"] }
 harnesses = { path = "../harnesses", default-features = false, features = ["test-utils"] }
+http-body-util = { workspace = true }
 model_user = { path = "../model_user" }
 opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
 tower = { workspace = true }

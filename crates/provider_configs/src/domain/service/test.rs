@@ -6,9 +6,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use super::*;
 use crate::domain::models::{
     AcpRegistryCatalogResponse, ApiProtocol, DiscoveredModelOption, DiscoveredModelsResponse,
-    HarnessKind, ProviderKind, ProviderModelOption,
+    EncryptedProviderSecrets, HarnessKind, ProviderKind, ProviderModelOption, ProviderSecrets,
 };
-use crate::outbound::cipher::InMemoryProviderSecretCipher;
 
 #[derive(Default)]
 struct FakeRepo {
@@ -165,23 +164,79 @@ impl ModelDiscovery for FakeDiscovery {
     }
 }
 
+#[derive(Default)]
+struct FakeCipher;
+
+#[async_trait::async_trait]
+impl ProviderSecretCipher for FakeCipher {
+    async fn encrypt(
+        &self,
+        user_id: &str,
+        instance_id: Uuid,
+        secrets: &ProviderSecrets,
+    ) -> Result<EncryptedProviderSecrets, ProviderConfigError> {
+        let payload = serde_json::json!({
+            "user_id": user_id,
+            "instance_id": instance_id,
+            "api_key": secrets.api_key.as_ref().map(|k| k.as_str()),
+            "secret_env_vars": secrets
+                .secret_env_vars
+                .iter()
+                .map(|(k, v)| (k.clone(), v.as_str().to_owned()))
+                .collect::<BTreeMap<String, String>>(),
+        });
+        Ok(EncryptedProviderSecrets {
+            ciphertext: serde_json::to_vec(&payload).map_err(|_| ProviderConfigError::Cipher)?,
+            encryption_version: 2,
+            kms_key_id: "fake-domain-cipher".to_owned(),
+        })
+    }
+
+    async fn decrypt(
+        &self,
+        user_id: &str,
+        instance_id: Uuid,
+        encrypted: &EncryptedProviderSecrets,
+    ) -> Result<ProviderSecrets, ProviderConfigError> {
+        let parsed: serde_json::Value = serde_json::from_slice(&encrypted.ciphertext)
+            .map_err(|_| ProviderConfigError::Cipher)?;
+        if parsed["user_id"].as_str() != Some(user_id)
+            || parsed["instance_id"].as_str() != Some(&instance_id.to_string())
+        {
+            return Err(ProviderConfigError::Cipher);
+        }
+        let api_key = parsed["api_key"]
+            .as_str()
+            .map(|s| zeroize::Zeroizing::new(s.to_owned()));
+        let mut secret_env_vars = BTreeMap::new();
+        if let Some(obj) = parsed["secret_env_vars"].as_object() {
+            for (k, v) in obj {
+                if let Some(val) = v.as_str() {
+                    secret_env_vars.insert(k.clone(), zeroize::Zeroizing::new(val.to_owned()));
+                }
+            }
+        }
+        Ok(ProviderSecrets {
+            api_key,
+            secret_env_vars,
+        })
+    }
+}
+
 struct FakeRegistry;
 
 #[async_trait::async_trait]
 impl AcpRegistryCatalog for FakeRegistry {
     async fn catalog(&self) -> AcpRegistryCatalogResponse {
-        crate::outbound::acp_registry::fallback_catalog()
+        AcpRegistryCatalogResponse {
+            version: "test".to_owned(),
+            agents: Vec::new(),
+        }
     }
 }
 
-fn build_service()
--> ProviderConfigServiceImpl<FakeRepo, InMemoryProviderSecretCipher, FakeDiscovery, FakeRegistry> {
-    ProviderConfigServiceImpl::new(
-        FakeRepo::default(),
-        InMemoryProviderSecretCipher::new(),
-        FakeDiscovery,
-        FakeRegistry,
-    )
+fn build_service() -> ProviderConfigServiceImpl<FakeRepo, FakeCipher, FakeDiscovery, FakeRegistry> {
+    ProviderConfigServiceImpl::new(FakeRepo::default(), FakeCipher, FakeDiscovery, FakeRegistry)
 }
 
 #[tokio::test]

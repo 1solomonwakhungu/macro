@@ -73,6 +73,9 @@ macro_env_var::maybe_env_vars!(
     pub struct EnableNonUserOwners;
     /// Dedicated Developer API credential for the Gemini 4 catalog.
     pub struct GoogleGeminiFrontierApiKey;
+    /// Optional local secret used to decrypt user provider instance secrets
+    /// encrypted with AES-256-GCM (self-hosted/local setups without AWS KMS).
+    pub struct ProviderConfigEncryptionKey;
 );
 
 impl std::fmt::Debug for MacrodTelemetrySigningKey {
@@ -150,6 +153,8 @@ pub struct Config {
     pub computers_rollout_allowlist: Option<String>,
     /// Dedicated OAuth encryption key; absent deployments keep Codex unavailable.
     pub codex_oauth_kms_key_id: CodexOauthKmsKeyId,
+    /// Optional local AES-256-GCM secret for decrypting user provider configs.
+    pub provider_config_encryption_key: ProviderConfigEncryptionKey,
     /// Comma-separated Kafka bootstrap servers.
     pub kafka_brokers: KafkaBrokers,
     /// MacroDB connection string; `agent_sessions` lives here.
@@ -314,6 +319,25 @@ impl Config {
                 CodexOauthKmsKeyId::new().and_then(|value| value.value().map(str::to_owned))
             })
             .filter(|value| !value.trim().is_empty())
+    }
+
+    /// Resolve the optional local AES-256-GCM key for user provider configs,
+    /// checking both Doppler config and process environment fallback.
+    pub fn provider_config_encryption_key(&self) -> Option<String> {
+        self.provider_config_encryption_key
+            .value()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+            .or_else(|| {
+                ProviderConfigEncryptionKey::new().and_then(|value| {
+                    value
+                        .value()
+                        .map(str::trim)
+                        .filter(|v| !v.is_empty())
+                        .map(str::to_owned)
+                })
+            })
     }
 
     /// How long a session's command worker waits for its next command before
