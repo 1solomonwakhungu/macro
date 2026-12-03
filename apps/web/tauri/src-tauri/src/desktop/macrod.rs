@@ -19,6 +19,7 @@
 //! the user's interactive login-shell environment, so detection and agent
 //! authentication match what a terminal would see.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -26,7 +27,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
-use tokio::io::AsyncBufReadExt as _;
+use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _};
 
 /// The webview event carrying each [`MacrodStatus`] change.
 const STATUS_EVENT: &str = "macrod-status";
@@ -70,6 +71,8 @@ pub(crate) struct MacrodStatus {
     pub(crate) agent_id: Option<String>,
     /// Human-readable agent name from the service config.
     pub(crate) agent_name: Option<String>,
+    /// Active configured provider instance id, when serving via `[[providers]]`.
+    pub(crate) provider_id: Option<String>,
     /// Workspace directory sessions run in.
     pub(crate) workspace: Option<String>,
     /// Open pairing code awaiting approval, `XXXX-XXXX`.
@@ -95,6 +98,7 @@ impl MacrodStatus {
             Some("config") => {
                 self.agent_id = text("agent_id");
                 self.agent_name = text("agent_name");
+                self.provider_id = text("provider_id");
                 self.workspace = text("workspace");
             }
             Some("installing_adapter") => self.phase = MacrodPhase::InstallingAdapter,
@@ -140,6 +144,8 @@ struct Inner {
     wanted: bool,
     /// Consecutive restarts without reaching `running`, for backoff.
     restarts: u32,
+    /// Provider and environment overrides carried across supervisor restarts.
+    restart_options: MacrodStartOptions,
 }
 
 fn emit_status(app: &AppHandle, status: &MacrodStatus) {
@@ -380,6 +386,72 @@ async fn macrod_query(app: &AppHandle, args: &[&str]) -> Result<serde_json::Valu
         .map_err(|error| format!("macrod {} returned invalid JSON: {error}", args.join(" ")))
 }
 
+/// Run a one-shot macrod command piping `stdin_bytes` so secrets never appear
+/// in process arguments, and parse stdout as JSON.
+async fn macrod_query_with_stdin(
+    app: &AppHandle,
+    args: &[&str],
+    stdin_bytes: &[u8],
+) -> Result<serde_json::Value, String> {
+    let mut child = macrod_command(app)?
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|error| format!("could not run macrod: {error}"))?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        if let Err(error) = stdin.write_all(stdin_bytes).await
+            && error.kind() != std::io::ErrorKind::BrokenPipe
+        {
+            return Err(format!("could not write to macrod stdin: {error}"));
+        }
+        let _ = stdin.shutdown().await;
+    }
+
+    let output = child
+        .wait_with_output()
+        .await
+        .map_err(|error| format!("could not wait for macrod: {error}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!(
+            "macrod {} failed: {}",
+            args.join(" "),
+            stderr.trim().lines().last().unwrap_or("no output")
+        ));
+    }
+    serde_json::from_slice(&output.stdout)
+        .map_err(|error| format!("macrod {} returned invalid JSON: {error}", args.join(" ")))
+}
+
+fn validate_cli_token(label: &str, value: &str) -> Result<(), String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty()
+        || trimmed == "."
+        || trimmed == ".."
+        || trimmed.starts_with('-')
+        || !trimmed
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-' | b'+'))
+    {
+        return Err(format!("invalid {label}: `{value}`"));
+    }
+    Ok(())
+}
+
+fn validate_http_url(value: &str) -> Result<(), String> {
+    let parsed = url::Url::parse(value).map_err(|_| format!("invalid URL: `{value}`"))?;
+    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+        return Err(format!(
+            "URL must use http:// or https:// with a host: `{value}`"
+        ));
+    }
+    Ok(())
+}
+
 /// Whether this build can run a local agent runtime, and the daemon facts the
 /// setup flow pre-fills from.
 #[derive(Debug, Clone, Serialize)]
@@ -417,6 +489,68 @@ pub(crate) async fn macrod_inspect(app: AppHandle) -> Result<serde_json::Value, 
     macrod_query(&app, &["inspect"]).await
 }
 
+/// Official ACP Registry agents with local install status, from `macrod registry list`.
+#[tauri::command]
+pub(crate) async fn macrod_acp_registry_list(app: AppHandle) -> Result<serde_json::Value, String> {
+    macrod_query(&app, &["registry", "list"]).await
+}
+
+/// Download, verify, and install one ACP Registry agent via `macrod registry install`.
+#[tauri::command]
+pub(crate) async fn macrod_acp_registry_install(
+    app: AppHandle,
+    agent_id: String,
+) -> Result<serde_json::Value, String> {
+    validate_cli_token("agent id", &agent_id)?;
+    macrod_query(&app, &["registry", "install", "--", agent_id.trim()]).await
+}
+
+/// Configured `[[providers]]` (redacted), from `macrod providers list`.
+#[tauri::command]
+pub(crate) async fn macrod_providers_list(app: AppHandle) -> Result<serde_json::Value, String> {
+    macrod_query(&app, &["providers", "list"]).await
+}
+
+/// Persist configured `[[providers]]` via stdin to `macrod providers set` so
+/// API keys never appear in process arguments.
+#[tauri::command]
+pub(crate) async fn macrod_providers_sync(
+    app: AppHandle,
+    providers: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let payload = serde_json::to_vec(&providers)
+        .map_err(|error| format!("could not serialize providers payload: {error}"))?;
+    macrod_query_with_stdin(&app, &["providers", "set"], &payload).await
+}
+
+/// Discover models from a custom provider endpoint via `macrod discover-models`,
+/// passing any API key over stdin rather than CLI arguments.
+#[tauri::command]
+pub(crate) async fn macrod_discover_models(
+    app: AppHandle,
+    base_url: String,
+    api_key: Option<String>,
+    protocol: String,
+) -> Result<serde_json::Value, String> {
+    let base_url = base_url.trim();
+    validate_http_url(base_url)?;
+    let protocol = protocol.trim();
+    validate_cli_token("protocol", protocol)?;
+    let secret = api_key.as_deref().unwrap_or("");
+    macrod_query_with_stdin(
+        &app,
+        &[
+            "discover-models",
+            "--base-url",
+            base_url,
+            "--protocol",
+            protocol,
+        ],
+        secret.as_bytes(),
+    )
+    .await
+}
+
 /// Setup choices for a first-time (or re-) configuration. All optional: a
 /// plain restart of an already configured daemon passes none of them. The
 /// runtime's name, ownership, and permission bypass are set on the web, not
@@ -426,6 +560,9 @@ pub(crate) async fn macrod_inspect(app: AppHandle) -> Result<serde_json::Value, 
 pub(crate) struct MacrodStartOptions {
     agent: Option<String>,
     workspace: Option<String>,
+    provider_id: Option<String>,
+    #[serde(default)]
+    env: BTreeMap<String, String>,
 }
 
 /// Start (or restart) the supervised daemon and remember to auto-start it on
@@ -436,11 +573,25 @@ pub(crate) async fn macrod_start(
     state: tauri::State<'_, MacrodState>,
     options: MacrodStartOptions,
 ) -> Result<MacrodStatus, String> {
+    if let Some(provider_id) = options
+        .provider_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+    {
+        validate_cli_token("provider id", provider_id)?;
+    }
     stop_child(&state.inner).await;
     {
         let mut inner = state.inner.lock().expect("macrod state lock");
         inner.wanted = true;
         inner.restarts = 0;
+        inner.restart_options = MacrodStartOptions {
+            agent: None,
+            workspace: None,
+            provider_id: options.provider_id.clone(),
+            env: options.env.clone(),
+        };
     }
     set_autostart(&app, true);
     let status =
@@ -465,6 +616,20 @@ fn launch(
     }
     if let Some(workspace) = &options.workspace {
         command.args(["--workspace", workspace]);
+    }
+    if let Some(provider_id) = options
+        .provider_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+    {
+        validate_cli_token("provider id", provider_id)?;
+        command.args(["--provider", provider_id]);
+    }
+    for (name, value) in &options.env {
+        if !name.is_empty() && !name.contains('=') && !name.contains('\0') {
+            command.env(name, value);
+        }
     }
     command
         .stdin(Stdio::piped())
@@ -512,21 +677,16 @@ fn launch(
 /// start or stop superseded `generation` meanwhile. A spawn failure counts as
 /// another failure and schedules the next attempt.
 fn schedule_restart(app: AppHandle, state: Arc<Mutex<Inner>>, generation: u64) {
-    let attempt = {
+    let (attempt, restart_options) = {
         let mut inner = state.lock().expect("macrod state lock");
         inner.restarts += 1;
-        inner.restarts
+        (inner.restarts, inner.restart_options.clone())
     };
     let delay = restart_delay(attempt);
     tracing::warn!(target: "macrod", attempt, ?delay, "macrod exited unexpectedly; restarting");
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(delay).await;
-        match launch(
-            &app,
-            &state,
-            &MacrodStartOptions::default(),
-            Some(generation),
-        ) {
+        match launch(&app, &state, &restart_options, Some(generation)) {
             Ok(Some(status)) => emit_status(&app, &status),
             Ok(None) => {}
             Err(error) => {
@@ -768,5 +928,53 @@ mod tests {
     #[test]
     fn shell_env_without_markers_is_empty() {
         assert!(parse_shell_env("PATH=/usr/bin\n").is_empty());
+    }
+
+    #[test]
+    fn start_options_deserialize_provider_id_and_env() {
+        let parsed: MacrodStartOptions = serde_json::from_str(
+            r#"{
+                "agent": "claude-code",
+                "workspace": "/tmp/work",
+                "providerId": "claude-proxy",
+                "env": { "ANTHROPIC_BASE_URL": "https://proxy.example.com" }
+            }"#,
+        )
+        .expect("deserialize start options");
+        assert_eq!(parsed.agent.as_deref(), Some("claude-code"));
+        assert_eq!(parsed.provider_id.as_deref(), Some("claude-proxy"));
+        assert_eq!(
+            parsed.env.get("ANTHROPIC_BASE_URL").map(String::as_str),
+            Some("https://proxy.example.com")
+        );
+    }
+
+    #[test]
+    fn status_apply_tracks_provider_id_from_config_event() {
+        let mut status = MacrodStatus::default();
+        status.apply(&serde_json::json!({
+            "event": "config",
+            "agent_id": "claude-code",
+            "agent_name": "Claude Code",
+            "provider_id": "claude-proxy",
+            "workspace": "/tmp/work"
+        }));
+        assert_eq!(status.agent_id.as_deref(), Some("claude-code"));
+        assert_eq!(status.provider_id.as_deref(), Some("claude-proxy"));
+    }
+
+    #[test]
+    fn cli_token_and_url_validators_reject_unsafe_inputs() {
+        validate_cli_token("agent id", "pi-acp").expect("valid slug");
+        validate_cli_token("protocol", "openai-compatible").expect("valid protocol");
+        assert!(validate_cli_token("agent id", "").is_err());
+        assert!(validate_cli_token("agent id", "--help").is_err());
+        assert!(validate_cli_token("agent id", "../escape").is_err());
+        assert!(validate_cli_token("agent id", "a/b").is_err());
+
+        validate_http_url("http://localhost:11434/v1").expect("localhost http");
+        validate_http_url("https://proxy.example.com").expect("https");
+        assert!(validate_http_url("file:///etc/passwd").is_err());
+        assert!(validate_http_url("not-a-url").is_err());
     }
 }
