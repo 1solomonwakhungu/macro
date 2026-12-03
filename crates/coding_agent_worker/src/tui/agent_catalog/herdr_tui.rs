@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use super::{AgentKind, AgentPreset, Availability, CommandLookup, DetectedAgent, LaunchSpec};
 use crate::config::Harness;
 use crate::herdr::acp_agent::TuiAgent;
@@ -28,6 +30,27 @@ impl AgentPreset for HerdrTui {
 
     fn recognizes(&self, harness: &Harness) -> bool {
         crate::herdr::herdr_agent(harness) == Some(self.0)
+    }
+
+    fn binary_path(&self, commands: &dyn CommandLookup) -> Option<PathBuf> {
+        commands
+            .resolve(self.0.herdr_kind())
+            .map(std::path::Path::to_path_buf)
+    }
+
+    fn default_launch(&self) -> (&'static str, &'static [&'static str]) {
+        match self.0 {
+            TuiAgent::Claude => ("macrod", &["herdr-acp", "--kind", "claude"]),
+            TuiAgent::Codex => ("macrod", &["herdr-acp", "--kind", "codex"]),
+        }
+    }
+
+    fn diagnostic_note(&self, installed: bool) -> Option<&'static str> {
+        if installed {
+            Some("Runs each session in its own herdr tab")
+        } else {
+            Some("Start macrod inside a herdr pane with the CLI installed")
+        }
     }
 }
 

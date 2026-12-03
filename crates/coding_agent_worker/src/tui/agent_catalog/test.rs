@@ -38,14 +38,150 @@ fn harness(command: &str, args: &[&str]) -> Harness {
 
 #[test]
 fn direct_agents_need_only_their_command() {
-    let agents = discover(&Commands::new(&["hermes", "openclaw", "opencode"]));
+    let agents = discover(&Commands::new(&["agy", "hermes", "openclaw", "opencode"]));
 
     assert_eq!(
         agents.iter().map(|agent| agent.kind).collect::<Vec<_>>(),
-        [AgentKind::Hermes, AgentKind::OpenClaw, AgentKind::OpenCode]
+        [
+            AgentKind::Antigravity,
+            AgentKind::OpenCode,
+            AgentKind::Hermes,
+            AgentKind::OpenClaw,
+        ]
     );
-    assert_eq!(agents[0].launch, LaunchSpec::new("hermes", ["acp"]));
+    assert_eq!(agents[0].name, "Antigravity CLI");
+    assert_eq!(agents[0].kind.id(), "antigravity");
+    assert_eq!(agents[0].launch, LaunchSpec::new("agy", ["acp"]));
     assert_eq!(agents[0].install, None);
+    assert_eq!(agents[2].launch, LaunchSpec::new("hermes", ["acp"]));
+    assert_eq!(agents[2].install, None);
+}
+
+#[test]
+fn antigravity_and_claude_code_lead_the_default_preset_order() {
+    let agents = discover(&Commands::new(&[
+        "claude", "agy", "codex", "opencode", "hermes", "pi", "openclaw", "npm",
+    ]));
+
+    assert_eq!(
+        agents.iter().map(|agent| agent.kind).collect::<Vec<_>>(),
+        [
+            AgentKind::ClaudeCode,
+            AgentKind::Antigravity,
+            AgentKind::Codex,
+            AgentKind::OpenCode,
+            AgentKind::Hermes,
+            AgentKind::Pi,
+            AgentKind::OpenClaw,
+        ]
+    );
+}
+
+#[test]
+fn pi_requires_cli_and_npm_and_launches_pi_acp_adapter() {
+    assert!(discover(&Commands::new(&["pi"])).is_empty());
+
+    let agents = discover(&Commands::new(&["pi", "npm"]));
+    assert_eq!(agents.len(), 1);
+    let pi = &agents[0];
+    assert_eq!(pi.kind, AgentKind::Pi);
+    assert_eq!(pi.kind.id(), "pi");
+    assert_eq!(pi.name, "Pi");
+    assert_eq!(pi.note, Some("via npm ACP adapter"));
+    let prefix = format!("{ADAPTER_ROOT}/pi-acp@0.0.35");
+    assert_eq!(
+        pi.launch.command,
+        format!("{prefix}/node_modules/.bin/pi-acp")
+    );
+    assert!(pi.launch.args.is_empty());
+    assert_eq!(
+        pi.launch.env,
+        BTreeMap::from([("PI_PATH".to_owned(), "/bin/pi".to_owned())])
+    );
+    let install = pi.install.as_ref().expect("pi adapter needs installing");
+    assert_eq!(install.package, "pi-acp@0.0.35");
+}
+
+#[test]
+fn antigravity_and_pi_launch_configs_are_recognized() {
+    let agy = harness("agy", &["acp"]);
+    assert_eq!(kind_for(&agy), Some(AgentKind::Antigravity));
+    assert_eq!(name_for(&agy), Some("Antigravity CLI"));
+
+    let pi_npx = harness("npx", &["-y", "pi-acp@0.0.35"]);
+    assert_eq!(kind_for(&pi_npx), Some(AgentKind::Pi));
+    assert_eq!(name_for(&pi_npx), Some("Pi"));
+
+    let pi_installed = harness("/somewhere/pi-acp@0.0.35/node_modules/.bin/pi-acp", &[]);
+    assert_eq!(kind_for(&pi_installed), Some(AgentKind::Pi));
+    assert_eq!(name_for(&pi_installed), Some("Pi"));
+}
+
+#[cfg(unix)]
+#[test]
+fn path_commands_scan_discovers_agy_and_pi() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let bin_dir = tempfile::tempdir().expect("temp dir");
+    for name in ["agy", "pi", "npm"] {
+        let path = bin_dir.path().join(name);
+        std::fs::write(&path, "#!/bin/sh\n").expect("write stub");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+            .expect("chmod stub");
+    }
+
+    let commands = PathCommands::scan(
+        &[bin_dir.path().to_path_buf()],
+        Some(PathBuf::from(ADAPTER_ROOT)),
+    );
+    assert_eq!(
+        commands.resolve("agy"),
+        Some(bin_dir.path().join("agy").as_path())
+    );
+    assert_eq!(
+        commands.resolve("pi"),
+        Some(bin_dir.path().join("pi").as_path())
+    );
+    let agents = discover(&commands);
+    assert_eq!(
+        agents.iter().map(|agent| agent.kind).collect::<Vec<_>>(),
+        [AgentKind::Antigravity, AgentKind::Pi]
+    );
+}
+
+#[test]
+fn inspect_presets_reports_installed_and_missing_harnesses_with_defaults() {
+    let diagnostics = inspect_presets(&Commands::new(&["agy", "claude"]));
+    let claude = diagnostics
+        .iter()
+        .find(|preset| preset.kind == AgentKind::ClaudeCode)
+        .expect("claude preset");
+    assert!(!claude.installed);
+    assert_eq!(claude.missing, ["npm"]);
+    assert_eq!(claude.binary_path, Some(PathBuf::from("/bin/claude")));
+    assert!(claude.is_default);
+    assert!(claude.supports_custom_provider);
+
+    let agy = diagnostics
+        .iter()
+        .find(|preset| preset.kind == AgentKind::Antigravity)
+        .expect("antigravity preset");
+    assert!(agy.installed);
+    assert!(agy.missing.is_empty());
+    assert_eq!(agy.binary_path, Some(PathBuf::from("/bin/agy")));
+    assert!(agy.is_default);
+    assert!(agy.supports_custom_provider);
+    assert_eq!(agy.launch_command, "agy");
+    assert_eq!(agy.launch_args, ["acp"]);
+
+    let pi = diagnostics
+        .iter()
+        .find(|preset| preset.kind == AgentKind::Pi)
+        .expect("pi preset");
+    assert!(!pi.installed);
+    assert_eq!(pi.missing, ["pi", "npm"]);
+    assert!(!pi.is_default);
+    assert!(pi.supports_custom_provider);
 }
 
 #[test]

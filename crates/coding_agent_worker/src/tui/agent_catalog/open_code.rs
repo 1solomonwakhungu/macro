@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use super::{AgentKind, AgentPreset, Availability, CommandLookup, direct, is_launch};
 use crate::config::Harness;
 
@@ -18,5 +20,23 @@ impl AgentPreset for OpenCode {
 
     fn recognizes(&self, harness: &Harness) -> bool {
         is_launch(harness, "opencode", &["acp"])
+    }
+
+    fn binary_path(&self, commands: &dyn CommandLookup) -> Option<PathBuf> {
+        commands
+            .resolve("opencode")
+            .map(std::path::Path::to_path_buf)
+    }
+
+    fn default_launch(&self) -> (&'static str, &'static [&'static str]) {
+        ("opencode", &["acp"])
+    }
+
+    fn diagnostic_note(&self, installed: bool) -> Option<&'static str> {
+        if installed {
+            Some("Native stdio ACP server")
+        } else {
+            Some("Install OpenCode (`opencode`) so `opencode acp` is on PATH")
+        }
     }
 }

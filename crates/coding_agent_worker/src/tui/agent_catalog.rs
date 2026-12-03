@@ -1,5 +1,6 @@
 //! Supported ACP agents and the local commands needed to launch them.
 
+mod antigravity;
 mod claude_code;
 mod codex;
 #[cfg(unix)]
@@ -8,6 +9,7 @@ mod hermes;
 mod npm_adapter;
 mod open_claw;
 mod open_code;
+mod pi;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -30,16 +32,34 @@ mod environment {
     }
 }
 
+/// Built-in presets in product-preference order: Claude Code and Antigravity CLI
+/// first as defaults, followed by the other ACP harnesses and native Herdr tabs.
 static PRESETS: &[&dyn AgentPreset] = &[
+    &claude_code::ClaudeCode,
+    &antigravity::Antigravity,
+    &codex::Codex,
+    &open_code::OpenCode,
+    &hermes::Hermes,
+    &pi::Pi,
+    &open_claw::OpenClaw,
     #[cfg(unix)]
     &herdr_tui::HerdrTui(crate::herdr::acp_agent::TuiAgent::Claude),
     #[cfg(unix)]
     &herdr_tui::HerdrTui(crate::herdr::acp_agent::TuiAgent::Codex),
-    &hermes::Hermes,
-    &claude_code::ClaudeCode,
-    &codex::Codex,
-    &open_claw::OpenClaw,
-    &open_code::OpenCode,
+];
+
+/// Every executable name searched on `PATH` for built-in preset detection.
+const SCANNED_COMMANDS: &[&str] = &[
+    "claude",
+    "agy",
+    "codex",
+    "opencode",
+    "hermes",
+    "hermes-acp",
+    "pi",
+    "openclaw",
+    "herdr",
+    "npm",
 ];
 
 /// A command and arguments that start an ACP agent.
@@ -105,13 +125,15 @@ impl DetectedAgent {
 /// Agent identity after converting executable discovery into UI state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentKind {
-    Hermes,
     ClaudeCode,
+    Antigravity,
+    Codex,
+    OpenCode,
+    Hermes,
+    Pi,
+    OpenClaw,
     HerdrClaude,
     HerdrCodex,
-    Codex,
-    OpenClaw,
-    OpenCode,
     Custom,
 }
 
@@ -121,16 +143,28 @@ impl AgentKind {
         matches!(self, Self::HerdrClaude | Self::HerdrCodex)
     }
 
+    /// Whether this harness is one of the primary defaults highlighted in setup.
+    pub fn is_default(self) -> bool {
+        matches!(self, Self::ClaudeCode | Self::Antigravity)
+    }
+
+    /// Whether this harness accepts custom provider URL + API key env routing.
+    pub fn supports_custom_provider(self) -> bool {
+        !self.is_herdr()
+    }
+
     /// Stable id used by `macrod detect-agents` and `macrod service --agent`.
     pub fn id(self) -> &'static str {
         match self {
-            Self::Hermes => "hermes",
             Self::ClaudeCode => "claude-code",
+            Self::Antigravity => "antigravity",
+            Self::Codex => "codex",
+            Self::OpenCode => "opencode",
+            Self::Hermes => "hermes",
+            Self::Pi => "pi",
+            Self::OpenClaw => "openclaw",
             Self::HerdrClaude => "herdr-claude",
             Self::HerdrCodex => "herdr-codex",
-            Self::Codex => "codex",
-            Self::OpenClaw => "openclaw",
-            Self::OpenCode => "opencode",
             Self::Custom => "custom",
         }
     }
@@ -143,6 +177,22 @@ pub enum Availability {
     Available(DetectedAgent),
     /// Commands that must be installed before the preset can be offered.
     Unavailable { missing: Vec<&'static str> },
+}
+
+/// Full diagnostic state of one built-in preset, installed or not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PresetDiagnostic {
+    pub kind: AgentKind,
+    pub name: &'static str,
+    pub installed: bool,
+    pub missing: Vec<&'static str>,
+    pub binary_path: Option<PathBuf>,
+    pub note: Option<&'static str>,
+    pub needs_install: bool,
+    pub is_default: bool,
+    pub supports_custom_provider: bool,
+    pub launch_command: String,
+    pub launch_args: Vec<String>,
 }
 
 /// Lookup boundary used by agent presets and replaced with a fake in tests.
@@ -160,30 +210,26 @@ pub struct PathCommands {
 }
 
 impl PathCommands {
-    /// Scan once for every command understood by the built-in presets.
+    /// Scan the process's `PATH` once for every command understood by the
+    /// built-in presets.
     pub fn discover() -> Self {
-        let paths = crate::executable::search_paths();
-        let mut found = std::collections::HashMap::new();
-        for command in [
-            "hermes",
-            "hermes-acp",
-            "claude",
-            "codex",
-            "herdr",
-            "npm",
-            "openclaw",
-            "opencode",
-        ] {
-            if let Some(path) = crate::executable::find(&paths, command) {
-                found.insert(command, path);
-            }
-        }
         let home = environment::Home::new().and_then(|home| home.value().map(PathBuf::from));
         #[cfg(windows)]
         let home = home.or_else(|| {
             environment::Userprofile::new().and_then(|home| home.value().map(PathBuf::from))
         });
         let adapter_root = home.map(|home| home.join(".macrod").join("adapters"));
+        Self::scan(&crate::executable::search_paths(), adapter_root)
+    }
+
+    /// Scan `paths` for every command understood by the built-in presets.
+    pub fn scan(paths: &[PathBuf], adapter_root: Option<PathBuf>) -> Self {
+        let mut found = std::collections::HashMap::new();
+        for &command in SCANNED_COMMANDS {
+            if let Some(path) = crate::executable::find(paths, command) {
+                found.insert(command, path);
+            }
+        }
         Self {
             found,
             adapter_root,
@@ -211,6 +257,12 @@ pub trait AgentPreset: Sync {
     fn detect(&self, commands: &dyn CommandLookup) -> Availability;
     /// Whether an existing raw harness config represents this preset.
     fn recognizes(&self, harness: &Harness) -> bool;
+    /// Path to the primary CLI binary on `PATH`, if present.
+    fn binary_path(&self, commands: &dyn CommandLookup) -> Option<PathBuf>;
+    /// Default command and args used to display launch info when not installed.
+    fn default_launch(&self) -> (&'static str, &'static [&'static str]);
+    /// Short install/runtime hint shown in provider diagnostics.
+    fn diagnostic_note(&self, installed: bool) -> Option<&'static str>;
 }
 
 fn direct(
@@ -251,6 +303,56 @@ pub fn discover(commands: &dyn CommandLookup) -> Vec<DetectedAgent> {
             Availability::Unavailable { .. } => None,
         })
         .collect()
+}
+
+/// Return diagnostic details for every built-in preset, installed or not.
+pub fn inspect_presets(commands: &dyn CommandLookup) -> Vec<PresetDiagnostic> {
+    PRESETS
+        .iter()
+        .map(|preset| {
+            let kind = preset.kind();
+            let binary_path = preset.binary_path(commands);
+            match preset.detect(commands) {
+                Availability::Available(agent) => PresetDiagnostic {
+                    kind,
+                    name: preset.name(),
+                    installed: true,
+                    missing: Vec::new(),
+                    binary_path,
+                    note: agent.note.or_else(|| preset.diagnostic_note(true)),
+                    needs_install: agent.pending_install().is_some(),
+                    is_default: kind.is_default(),
+                    supports_custom_provider: kind.supports_custom_provider(),
+                    launch_command: agent.launch.command,
+                    launch_args: agent.launch.args,
+                },
+                Availability::Unavailable { missing } => {
+                    let (command, args) = preset.default_launch();
+                    PresetDiagnostic {
+                        kind,
+                        name: preset.name(),
+                        installed: false,
+                        missing,
+                        binary_path,
+                        note: preset.diagnostic_note(false),
+                        needs_install: false,
+                        is_default: kind.is_default(),
+                        supports_custom_provider: kind.supports_custom_provider(),
+                        launch_command: command.to_owned(),
+                        launch_args: args.iter().map(|arg| (*arg).to_owned()).collect(),
+                    }
+                }
+            }
+        })
+        .collect()
+}
+
+/// Check availability for one built-in preset by its typed kind.
+pub fn detect_by_kind(kind: AgentKind, commands: &dyn CommandLookup) -> Option<Availability> {
+    PRESETS
+        .iter()
+        .find(|preset| preset.kind() == kind)
+        .map(|preset| preset.detect(commands))
 }
 
 fn preset_for(harness: &Harness) -> Option<&'static dyn AgentPreset> {
