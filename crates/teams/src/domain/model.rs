@@ -146,9 +146,7 @@ impl std::fmt::Display for TeamRole {
     }
 }
 
-/// The paid plan a seat is billed at. Every member of a paying team has one;
-/// a team may mix them, and its Stripe subscription carries one seat item per
-/// plan in use. Variants are ordered cheapest first, so `<` compares plans.
+/// Legacy seat plan column stored on `team_user`.
 #[derive(
     Eq, PartialEq, PartialOrd, Ord, Debug, Clone, Copy, Hash, serde::Serialize, serde::Deserialize,
 )]
@@ -160,32 +158,17 @@ impl std::fmt::Display for TeamRole {
 )]
 #[serde(rename_all = "snake_case")]
 pub enum SeatPlan {
-    /// The $40/seat/month plan (shown as Pro), billed monthly only.
+    /// Premium seat tier.
     Premium,
-    /// The $80/seat/month plan billed annually, or $90 month to month, with a
-    /// larger AI allowance and higher routine limits.
+    /// Business seat tier.
     Business,
-    /// The $200/seat/month plan billed annually, or $220 month to month, with
-    /// the largest AI allowance.
+    /// Max seat tier.
     Max,
 }
 
 impl SeatPlan {
     /// Every plan, cheapest first.
     pub const ALL: [SeatPlan; 3] = [SeatPlan::Premium, SeatPlan::Business, SeatPlan::Max];
-
-    /// Plans available for a new purchase or plan move.
-    pub const PURCHASABLE: [SeatPlan; 3] = Self::ALL;
-
-    /// The cheapest plan sold for a subscription billed every `cadence`.
-    /// Premium is sold monthly only, so annual subscriptions start at
-    /// Business.
-    pub fn cheapest_at(cadence: BillingCadence) -> Self {
-        match cadence {
-            BillingCadence::Year => SeatPlan::Business,
-            BillingCadence::Day | BillingCadence::Week | BillingCadence::Month => SeatPlan::Premium,
-        }
-    }
 
     /// The role tier recorded on a user holding this seat.
     pub fn product_tier(self) -> ProductTier {
@@ -201,19 +184,8 @@ impl SeatPlan {
         self.product_tier().role()
     }
 
-    /// The tier roles of every other plan, to drop when a seat moves here.
-    pub fn other_tier_roles(self) -> Vec<RoleId> {
-        let keep = self.role();
-        ProductTier::ALL
-            .iter()
-            .map(ProductTier::role)
-            .filter(|role| *role != keep)
-            .collect()
-    }
-
     /// The plan a user's roles say they are on. `sub_max` wins over
-    /// `sub_business`; any other (or no) paid role is Premium, the plan every
-    /// seat starts on.
+    /// `sub_business`; any other (or no) role defaults to Premium.
     pub fn from_roles(roles: &HashSet<RoleId>) -> Self {
         if roles.contains(&RoleId::SubMax) {
             SeatPlan::Max
@@ -225,16 +197,6 @@ impl SeatPlan {
     }
 }
 
-/// One user's seat on a team that bills seats (enterprise, or paying with an
-/// active subscription).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct UserTeamSeat {
-    /// The seat plan assigned to this user on the team.
-    pub plan: SeatPlan,
-    /// Whether the team is an enterprise team (billed out of band).
-    pub enterprise: bool,
-}
-
 impl std::fmt::Display for SeatPlan {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -243,171 +205,6 @@ impl std::fmt::Display for SeatPlan {
             SeatPlan::Max => write!(f, "max"),
         }
     }
-}
-
-/// Historical production price ids that resolve to Premium, as the
-/// webhook's unknown-price fallback gave them before the Stripe inbox. They
-/// are no longer sold; subscribers still on them keep Premium entitlements.
-pub const LEGACY_PREMIUM_PRICE_IDS: [&str; 10] = [
-    "price_1PnRu9JaD7zvQeOBbExpFxPX",
-    "price_1KnR08JaD7zvQeOB7S30pQ0C",
-    "price_1R4534JaD7zvQeOBnyHpk46u",
-    "price_1QkYJ7JaD7zvQeOBULL5LfzK",
-    "price_1Qct0VJaD7zvQeOBrm90jWcu",
-    "price_1Q3Nz7JaD7zvQeOBuAWaJW0o",
-    "price_1PWjFJJaD7zvQeOBPPfc00Lo",
-    "price_1PMGAEJaD7zvQeOBCU4pxeVv",
-    "price_1PLvmeJaD7zvQeOBqWj1lWp8",
-    "price_1PbnpmJaD7zvQeOBU8VQg0Wa",
-];
-
-/// A seat moving to a cheaper plan at renewal.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
-)]
-pub struct SeatDowngrade {
-    /// The plan the seat is billed at until renewal.
-    pub from: SeatPlan,
-    /// The cheaper plan it renews on.
-    pub to: SeatPlan,
-}
-
-/// One plan's Stripe seat prices.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct PlanPrices {
-    /// The price sold for monthly billing, if the plan is sold monthly.
-    pub monthly: Option<stripe::PriceId>,
-    /// The price sold for annual billing, if the plan is sold annually.
-    pub yearly: Option<stripe::PriceId>,
-    /// Prices no longer sold that subscribers may still be billed at. They
-    /// keep the plan's entitlements, and a seat added to a subscription that
-    /// already bills the plan at one of them reuses it.
-    pub legacy: Vec<stripe::PriceId>,
-}
-
-impl PlanPrices {
-    /// The price sold at `cadence`, if any.
-    pub fn sold_at(&self, cadence: BillingCadence) -> Option<&stripe::PriceId> {
-        match cadence {
-            BillingCadence::Month => self.monthly.as_ref(),
-            BillingCadence::Year => self.yearly.as_ref(),
-            BillingCadence::Day | BillingCadence::Week => None,
-        }
-    }
-
-    /// Whether `price_id` bills this plan, sold or legacy.
-    pub fn contains(&self, price_id: &str) -> bool {
-        self.monthly
-            .iter()
-            .chain(&self.yearly)
-            .chain(&self.legacy)
-            .any(|price| price.as_str() == price_id)
-    }
-
-    fn all(&self) -> impl Iterator<Item = &stripe::PriceId> {
-        self.monthly.iter().chain(&self.yearly).chain(&self.legacy)
-    }
-}
-
-/// The Stripe price ids behind each plan's per-seat subscription item.
-#[derive(Debug, Clone)]
-pub struct SeatPrices {
-    /// Premium seat prices; Premium is always sold monthly.
-    pub premium: PlanPrices,
-    /// Business seat prices, empty until the plan is sold.
-    pub business: PlanPrices,
-    /// Max seat prices, empty until the plan is sold.
-    pub max: PlanPrices,
-}
-
-impl SeatPrices {
-    /// Every plan's prices.
-    pub fn of(&self, plan: SeatPlan) -> &PlanPrices {
-        match plan {
-            SeatPlan::Premium => &self.premium,
-            SeatPlan::Business => &self.business,
-            SeatPlan::Max => &self.max,
-        }
-    }
-
-    /// The price a new seat on `plan` is sold at for a subscription billed
-    /// every `cadence`.
-    pub fn price_id(
-        &self,
-        plan: SeatPlan,
-        cadence: BillingCadence,
-    ) -> Result<&stripe::PriceId, CustomerError> {
-        self.of(plan)
-            .sold_at(cadence)
-            .ok_or(CustomerError::PlanUnavailable(plan))
-    }
-
-    /// Whether `plan` is sold at any billing cadence.
-    pub fn is_sold(&self, plan: SeatPlan) -> bool {
-        let prices = self.of(plan);
-        prices.monthly.is_some() || prices.yearly.is_some()
-    }
-
-    /// Which plan a subscription item's price belongs to, if any.
-    pub fn plan_for_price(&self, price_id: &str) -> Option<SeatPlan> {
-        SeatPlan::ALL
-            .into_iter()
-            .find(|plan| self.of(*plan).contains(price_id))
-    }
-
-    /// The plan whose entitlements a personal subscriber on `price_id`
-    /// holds: a seat price's plan, or Premium for a
-    /// [`LEGACY_PREMIUM_PRICE_IDS`] price. Only roles use it; seat billing,
-    /// plan changes and AI plans keep [`Self::plan_for_price`].
-    pub fn entitlement_plan(&self, price_id: &str) -> Option<SeatPlan> {
-        self.plan_for_price(price_id).or_else(|| {
-            LEGACY_PREMIUM_PRICE_IDS
-                .contains(&price_id)
-                .then_some(SeatPlan::Premium)
-        })
-    }
-
-    /// Every price that carries a seat item.
-    pub fn all(&self) -> Vec<stripe::PriceId> {
-        SeatPlan::ALL
-            .into_iter()
-            .flat_map(|plan| self.of(plan).all().cloned())
-            .collect()
-    }
-}
-
-/// How often a subscription or recurring price bills.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BillingCadence {
-    /// Daily.
-    Day,
-    /// Weekly.
-    Week,
-    /// Monthly.
-    Month,
-    /// Yearly.
-    Year,
-}
-
-/// The billing terms of a subscription.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SubscriptionTerms {
-    /// When the current billing period ends.
-    pub current_period_end: DateTime<Utc>,
-    /// How often the subscription bills.
-    pub interval: BillingCadence,
-    /// ISO currency code, lowercase.
-    pub currency: String,
-    /// The subscription is in a trial.
-    pub trialing: bool,
-}
-
-/// Request body for `PATCH /team/members/{member_user_id}/plan`.
-#[derive(Debug, Clone, serde::Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
-pub struct PatchTeamMemberPlanRequest {
-    /// The plan to bill the member's seat at from now on.
-    pub plan: SeatPlan,
 }
 
 /// The team member struct
@@ -448,10 +245,6 @@ pub struct TeamWithMembers {
     pub members: Vec<TeamMember<'static>>,
     /// Current effective CRM access for each member, independent of mailbox consent.
     pub crm_member_access: HashMap<String, bool>,
-    /// Provider-confirmed pending seat changes, keyed by member user ID.
-    /// Empty when no changes apply to this viewer; absent when the lookup fails.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub scheduled_seat_plans: Option<HashMap<String, ScheduledSeatPlan>>,
 }
 
 /// Current and invited members for a team.
@@ -576,35 +369,6 @@ pub struct PatchTeamUserRole {
     pub team_user_id: MacroUserIdStr<'static>,
     /// The new role of the team user
     pub role: TeamRole,
-}
-
-/// Team checkout session metadata
-#[derive(Debug, Default, serde::Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
-pub struct TeamCheckoutSessionMetadata {
-    /// Google Analytics client ID for conversion tracking
-    pub ga_client_id: Option<String>,
-    /// Meta (Facebook) browser ID from _fbp cookie
-    pub fbp: Option<String>,
-    /// Meta (Facebook) click ID from _fbc cookie
-    pub fbc: Option<String>,
-}
-
-/// Team checkout session request
-#[derive(Debug, serde::Deserialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
-pub struct TeamCheckoutSessionRequest {
-    /// The URL to redirect to on successful checkout
-    pub success_url: String,
-    /// The URL to redirect to if checkout is cancelled
-    pub cancel_url: String,
-    /// Optional discount/promo code to apply
-    pub discount: Option<String>,
-    /// Tracking metadata for conversion attribution
-    #[serde(default)]
-    pub metadata: TeamCheckoutSessionMetadata,
-    /// The team plan the user wants to purchase for their team
-    pub team_plan: TeamPlan,
 }
 
 // Teams may not enable automatic domain joining for generic domains — a
@@ -833,13 +597,3 @@ pub struct AcceptedTeamInvite<'a> {
 
 #[cfg(test)]
 mod test;
-/// A seat's future plan in the subscription's currently attached schedule.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
-#[cfg_attr(feature = "axum", derive(utoipa::ToSchema))]
-#[serde(rename_all = "camelCase")]
-pub struct ScheduledSeatPlan {
-    /// Plan that takes effect at renewal.
-    pub plan: SeatPlan,
-    /// Provider-confirmed time when the future phase starts.
-    pub effective_at: chrono::DateTime<chrono::Utc>,
-}

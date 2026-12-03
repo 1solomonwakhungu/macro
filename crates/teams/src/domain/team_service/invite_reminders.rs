@@ -15,9 +15,7 @@ use super::TeamServiceImpl;
 use crate::domain::{
     contacts_enqueuer::ContactsEnqueuer,
     crm_enqueuer::CrmEnqueuer,
-    customer_repo::CustomerRepository,
     model::{DueInviteReminder, TeamError},
-    open_seat_release::OpenSeatRelease,
     owned_entity_cleanup::OwnedEntityCleanup,
     team_analytics::TeamAnalytics,
     team_crm_settings_repo::TeamCrmSettingsRepository,
@@ -49,18 +47,6 @@ pub trait InviteReminderSender: Send + Sync + 'static {
     ) -> impl Future<Output = Result<InviteReminderReport, TeamError>> + Send;
 }
 
-/// The plan the reminder promises, following `invite_users_to_team` without
-/// its subscription backfill, which a background sweep must not trigger. A
-/// team whose owner's subscription is not linked yet reads as free, which
-/// never promises more than joining grants.
-fn invitee_plan(reminder: &DueInviteReminder) -> InviteePlan {
-    if reminder.enterprise || (reminder.paying && reminder.has_subscription) {
-        InviteePlan::Premium
-    } else {
-        InviteePlan::Free
-    }
-}
-
 /// One notification id per invite and reminder, so delivering the same
 /// reminder twice creates one notification.
 fn reminder_notification_id(reminder: &DueInviteReminder) -> uuid::Uuid {
@@ -70,11 +56,10 @@ fn reminder_notification_id(reminder: &DueInviteReminder) -> uuid::Uuid {
     )
 }
 
-impl<TR, CR, CS, URPS, NI, CE, TCRMS, TA, CNE, EB, OSR, OEC> InviteReminderSender
-    for TeamServiceImpl<TR, CR, CS, URPS, NI, CE, TCRMS, TA, CNE, EB, OSR, OEC>
+impl<TR, CS, URPS, NI, CE, TCRMS, TA, CNE, EB, OEC> InviteReminderSender
+    for TeamServiceImpl<TR, CS, URPS, NI, CE, TCRMS, TA, CNE, EB, OEC>
 where
     TR: TeamRepository,
-    CR: CustomerRepository,
     CS: ChannelService + Clone,
     URPS: UserRolesAndPermissionsService,
     NI: NotificationIngress,
@@ -83,7 +68,6 @@ where
     TA: TeamAnalytics,
     CNE: ContactsEnqueuer,
     EB: MacroEventBroker,
-    OSR: OpenSeatRelease,
     OEC: OwnedEntityCleanup,
 {
     #[tracing::instrument(
@@ -117,11 +101,10 @@ where
     }
 }
 
-impl<TR, CR, CS, URPS, NI, CE, TCRMS, TA, CNE, EB, OSR, OEC>
-    TeamServiceImpl<TR, CR, CS, URPS, NI, CE, TCRMS, TA, CNE, EB, OSR, OEC>
+impl<TR, CS, URPS, NI, CE, TCRMS, TA, CNE, EB, OEC>
+    TeamServiceImpl<TR, CS, URPS, NI, CE, TCRMS, TA, CNE, EB, OEC>
 where
     TR: TeamRepository,
-    CR: CustomerRepository,
     CS: ChannelService + Clone,
     URPS: UserRolesAndPermissionsService,
     NI: NotificationIngress,
@@ -130,7 +113,6 @@ where
     TA: TeamAnalytics,
     CNE: ContactsEnqueuer,
     EB: MacroEventBroker,
-    OSR: OpenSeatRelease,
     OEC: OwnedEntityCleanup,
 {
     /// Emails one reminder. Email only: the first invite already put a
@@ -142,7 +124,6 @@ where
             team_id = %reminder.team_id,
             team_invite_id = %reminder.team_invite_id,
             reminder_number = reminder.reminder_number,
-            invitee_plan = ?invitee_plan(reminder),
         ),
         err
     )]
@@ -166,7 +147,7 @@ where
                 team_name: reminder.team_name.clone(),
                 role: None,
                 sender_profile_picture_url: None,
-                invitee_plan: invitee_plan(reminder),
+                invitee_plan: InviteePlan::Free,
                 reminder: true,
                 is_agent: reminder.is_agent,
                 inviter_name,

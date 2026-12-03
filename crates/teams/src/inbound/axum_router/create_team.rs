@@ -44,22 +44,9 @@ pub async fn handler<T: TeamService, Eas: EntityAccessService, Auth: MacroAuthor
     Json(req): Json<CreateTeamRequest>,
 ) -> Result<Json<Team>, CreateTeamError> {
     let user = &user.authorization.user;
-    // Team creation and membership do not require a subscription. Link the
-    // owner's existing subscription when present for paid billing/entitlements.
-    let subscription_id = state
-        .service
-        .is_user_premium(&user.macro_user_id)
-        .await
-        .map_err(|e| CreateTeamError::StorageLayerError(e.into()))?;
-
     let team = state
         .service
-        .create_team(
-            &user.macro_user_id,
-            &req.name,
-            subscription_id.as_ref(),
-            req.allow_domain_join,
-        )
+        .create_team(&user.macro_user_id, &req.name, req.allow_domain_join)
         .await?;
 
     Ok(Json(team))

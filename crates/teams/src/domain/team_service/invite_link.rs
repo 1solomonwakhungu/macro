@@ -8,17 +8,15 @@ use macro_user_id::user_id::MacroUserIdStr;
 use notification::domain::service::NotificationIngress;
 use roles_and_permissions::domain::port::UserRolesAndPermissionsService;
 
-use super::{SeatBilling, TeamServiceImpl};
+use super::{SeatKind, TeamServiceImpl};
 use crate::domain::{
     contacts_enqueuer::ContactsEnqueuer,
     crm_enqueuer::CrmEnqueuer,
-    customer_repo::CustomerRepository,
     events::TeamJoinMethod,
     model::{
         JoinTeamByInviteLinkError, JoinTeamByInviteLinkOutcome, ManageTeamInviteLinkError,
         TeamError, TeamInviteLinkTeam, TeamInviteLinkToken, TeamRole,
     },
-    open_seat_release::OpenSeatRelease,
     owned_entity_cleanup::OwnedEntityCleanup,
     team_analytics::TeamAnalytics,
     team_crm_settings_repo::TeamCrmSettingsRepository,
@@ -34,11 +32,10 @@ fn receipt_team_and_user(
     Ok((team_id, user_id))
 }
 
-impl<TR, CR, CS, URPS, NI, CE, TCRMS, TA, CNE, EB, OSR, OEC>
-    TeamServiceImpl<TR, CR, CS, URPS, NI, CE, TCRMS, TA, CNE, EB, OSR, OEC>
+impl<TR, CS, URPS, NI, CE, TCRMS, TA, CNE, EB, OEC>
+    TeamServiceImpl<TR, CS, URPS, NI, CE, TCRMS, TA, CNE, EB, OEC>
 where
     TR: TeamRepository,
-    CR: CustomerRepository,
     CS: ChannelService + Clone,
     URPS: UserRolesAndPermissionsService,
     NI: NotificationIngress,
@@ -47,7 +44,6 @@ where
     TA: TeamAnalytics,
     CNE: ContactsEnqueuer,
     EB: MacroEventBroker,
-    OSR: OpenSeatRelease,
     OEC: OwnedEntityCleanup,
 {
     /// Rewards whoever created the link `user_id` just joined through.
@@ -101,11 +97,10 @@ where
     }
 }
 
-impl<TR, CR, CS, URPS, NI, CE, TCRMS, TA, CNE, EB, OSR, OEC> TeamInviteLinkService
-    for TeamServiceImpl<TR, CR, CS, URPS, NI, CE, TCRMS, TA, CNE, EB, OSR, OEC>
+impl<TR, CS, URPS, NI, CE, TCRMS, TA, CNE, EB, OEC> TeamInviteLinkService
+    for TeamServiceImpl<TR, CS, URPS, NI, CE, TCRMS, TA, CNE, EB, OEC>
 where
     TR: TeamRepository,
-    CR: CustomerRepository,
     CS: ChannelService + Clone,
     URPS: UserRolesAndPermissionsService,
     NI: NotificationIngress,
@@ -114,7 +109,6 @@ where
     TA: TeamAnalytics,
     CNE: ContactsEnqueuer,
     EB: MacroEventBroker + Clone,
-    OSR: OpenSeatRelease,
     OEC: OwnedEntityCleanup,
 {
     #[tracing::instrument(skip(self), err)]
@@ -195,7 +189,7 @@ where
                 &team.team_id,
                 user_id,
                 TeamJoinMethod::InviteLink,
-                SeatBilling::Billed,
+                SeatKind::Member,
             )
             .await?
         {

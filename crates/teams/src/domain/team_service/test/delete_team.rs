@@ -12,14 +12,12 @@ use crate::domain::owned_entity_cleanup::{
 
 const TEAM_ID: Uuid = Uuid::from_u128(0x900);
 const OWNER: &str = "macro|owner@example.com";
-const SUBSCRIPTION: &str = "sub_team";
 
 /// One effect of a team deletion, in the order the service caused it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Step {
     Purge(Uuid),
     ReleaseComputers(Uuid),
-    CancelSubscription(String),
     DeleteTeam { team_id: Uuid, bot_ids: Vec<BotId> },
     Published(String),
 }
@@ -236,10 +234,6 @@ fn release_computers() -> Step {
     Step::ReleaseComputers(TEAM_ID)
 }
 
-fn cancel_subscription() -> Step {
-    Step::CancelSubscription(SUBSCRIPTION.to_owned())
-}
-
 fn delete_team(bot_ids: Vec<BotId>) -> Step {
     Step::DeleteTeam {
         team_id: TEAM_ID,
@@ -256,38 +250,25 @@ fn owner_receipt() -> EntityAccessReceipt<OwnerTeamRole> {
     test_team_receipt::<OwnerTeamRole>(TEAM_ID, &owner)
 }
 
-/// A paying team with one owner, whose repository, customer repository, and
-/// broker record onto `journal`.
-fn team_ports(
-    journal: &Journal,
-) -> (
-    MockTeamRepository,
-    MockCustomerRepository,
-    RecordingEventBroker,
-) {
+/// A team with one owner whose repository and broker record onto `journal`.
+fn team_ports(journal: &Journal) -> (MockTeamRepository, RecordingEventBroker) {
     let mut repo = MockTeamRepository::new(Vec::new(), "Team", Arc::new(Mutex::new(Vec::new())));
     repo.team_members = vec![make_team_member(TEAM_ID, OWNER, TeamRole::Owner)];
-    repo.team_subscription_id = Some(SUBSCRIPTION.parse().unwrap());
     repo.journal = journal.clone();
-    let customer_repo = MockCustomerRepository {
-        journal: journal.clone(),
-        ..MockCustomerRepository::default()
-    };
     let broker = RecordingEventBroker {
         journal: journal.clone(),
         ..RecordingEventBroker::default()
     };
-    (repo, customer_repo, broker)
+    (repo, broker)
 }
 
 fn deleting_service(
     journal: &Journal,
     cleanup: &RecordingOwnedEntityCleanup,
 ) -> (impl TeamService, RecordingEventBroker) {
-    let (repo, customer_repo, broker) = team_ports(journal);
+    let (repo, broker) = team_ports(journal);
     let service = TeamServiceImpl::new(
         repo,
-        customer_repo,
         RecordingChannelService::default(),
         MockUserRolesAndPermissionsService::default(),
         Arc::new(MockNotificationIngress::new(HashSet::new())),
@@ -331,7 +312,6 @@ async fn delete_team_purges_what_the_team_owns_directly() {
             purge(2),
             purge(3),
             release_computers(),
-            cancel_subscription(),
             delete_team(Vec::new()),
             published_team_deleted(),
         ]
@@ -357,7 +337,6 @@ async fn delete_team_purges_what_the_teams_bots_own() {
             purge(1),
             purge(2),
             release_computers(),
-            cancel_subscription(),
             delete_team(vec![bot(0xb01)]),
             published_team_deleted(),
         ]
@@ -384,7 +363,6 @@ async fn delete_team_purges_what_soft_deleted_team_bots_own() {
             purge(1),
             purge(2),
             release_computers(),
-            cancel_subscription(),
             delete_team(vec![bot(0xb01), bot(0xb02)]),
             published_team_deleted(),
         ]
@@ -415,7 +393,6 @@ async fn delete_team_purges_in_rank_order_before_billing_the_row_and_the_event()
             purge(6),
             purge(1),
             release_computers(),
-            cancel_subscription(),
             delete_team(vec![bot(0xb01)]),
             published_team_deleted(),
         ]
@@ -438,7 +415,6 @@ async fn delete_team_purges_content_created_while_it_purges() {
             purge(1),
             purge(0x1000),
             release_computers(),
-            cancel_subscription(),
             delete_team(Vec::new()),
             published_team_deleted(),
         ]
@@ -494,7 +470,6 @@ async fn delete_team_keeps_the_team_when_a_purge_fails_and_a_retry_resumes() {
             purge(4),
             purge(5),
             release_computers(),
-            cancel_subscription(),
             delete_team(Vec::new()),
             published_team_deleted(),
         ]
@@ -552,12 +527,11 @@ async fn delete_team_gives_up_while_content_keeps_reappearing() {
 }
 
 #[tokio::test]
-async fn delete_team_without_a_cleanup_refuses_before_billing_or_the_row() {
+async fn delete_team_without_a_cleanup_refuses_before_deleting_the_row() {
     let journal = Journal::default();
-    let (repo, customer_repo, broker) = team_ports(&journal);
+    let (repo, broker) = team_ports(&journal);
     let service = TeamServiceImpl::new(
         repo,
-        customer_repo,
         RecordingChannelService::default(),
         MockUserRolesAndPermissionsService::default(),
         Arc::new(MockNotificationIngress::new(HashSet::new())),

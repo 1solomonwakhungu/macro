@@ -43,7 +43,6 @@ outbound = [
   "dep:models_email",
   "dep:sqlx",
   "dep:sqs_client",
-  "dep:url",
   "ports",
 ]
 ports = [
@@ -58,11 +57,6 @@ strum = { workspace = true }
 # Core
 ai_toolset = { path = "../ai_toolset", optional = true }
 anyhow = { workspace = true }
-async-stripe = { workspace = true, default-features = false, features = [
-  "billing",
-  "checkout",
-  "runtime-tokio-hyper",
-] }
 async-trait = { workspace = true, optional = true }
 bot_id = { path = "../bot_id" }
 chrono = { workspace = true }
@@ -117,11 +111,9 @@ sqlx = { workspace = true, optional = true }
 sqs_client = { path = "../sqs_client", default-features = false, features = [
   "email",
 ], optional = true }
-url = { workspace = true, optional = true }
 workspace-hack = { version = "0.1", path = "../workspace-hack" }
 
 [dev-dependencies]
-wiremock = { workspace = true }
 macro_db_migrator = { path = "../macro_db_migrator" }
 models_pagination = { path = "../models_pagination" }
 tokio = { workspace = true }

@@ -30,7 +30,6 @@ fn repository(role: TeamRole, allow_non_admin_invites: bool) -> MockTeamReposito
 fn service(team_repository: MockTeamRepository) -> impl TeamInviteLinkService + use<> {
     TeamServiceImpl::new(
         team_repository,
-        MockCustomerRepository::default(),
         RecordingChannelService::default(),
         MockUserRolesAndPermissionsService::default(),
         Arc::new(MockNotificationIngress::new(HashSet::new())),
@@ -185,7 +184,6 @@ async fn joining_by_link_adds_the_user_and_publishes_the_join_method() {
     let event_broker = RecordingEventBroker::default();
     let service = TeamServiceImpl::new(
         team_repository.clone(),
-        MockCustomerRepository::default(),
         channels.clone(),
         MockUserRolesAndPermissionsService::default(),
         Arc::new(MockNotificationIngress::new(HashSet::new())),
@@ -225,7 +223,6 @@ async fn joining_by_link_rewards_the_link_creator() {
     let rewarder = Arc::new(RecordingInviteRewarder::default());
     let service = TeamServiceImpl::new(
         team_repository,
-        MockCustomerRepository::default(),
         RecordingChannelService::default(),
         MockUserRolesAndPermissionsService::default(),
         Arc::new(MockNotificationIngress::new(HashSet::new())),
