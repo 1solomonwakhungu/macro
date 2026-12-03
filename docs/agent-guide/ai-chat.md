@@ -423,8 +423,7 @@ display a failed tool call; the error tells the agent whether to rephrase, retry
 or stop.
 
 Code-mode agents (`ExecuteCode`) and SDK callers reach the same flow through
-`macro.images.generate()` (`POST /cognition/images/generate`), which checks the
-acting user's AI allowance first (402 when exhausted). Post the result with
+`macro.images.generate()` (`POST /cognition/images/generate`). Post the result with
 `channel.send(text, { images: [image] })`: it arrives as a sized `static/image`
 attachment in the attachment grid, not as message markdown.
 
@@ -1229,12 +1228,20 @@ For one chat it opens the same Share dialog (mobile: drawer) as documents:
   change it; someone with inherited owner access gets a "Failed to change team
   access" toast.
 
-## AI usage
+## AI usage and custom providers
 
 Backend AI admission is always-allow (`ai_billing::DisabledAiAdmissionService`):
-chat, structured completions, agent sessions, document AI edits, and AI tools
-are not blocked by quota limits or subscription plans, and all models in
-`CHAT_MODELS` are available to every authenticated user.
+chat, structured completions, agent sessions, document AI edits, database AI,
+and AI tools have zero paywalls, quota limits, or subscription plan gates. Every
+built-in model in `CHAT_MODELS` is unlocked for every authenticated user.
+
+Users can also configure custom provider URL + API key instances in
+**Settings → Providers** (`/app/settings/providers`, backed by
+`crates/provider_configs`). Enabled instances expose custom `<slug>/<model-id>`
+models directly in the unified workspace model picker (and an optional
+**Default for Workspace AI** override), powering `@Macro` chat, inline AI edits,
+database AI, and in-memory agent sessions alongside paired `macrod` coding-agent
+sessions.
 
 Observational usage logging continues directly in `ai_usage` without allowance
 enforcement or credit billing.
@@ -1514,7 +1521,7 @@ session composers have a **Start dictation** microphone beside Send. Touch
 devices omit it because their keyboards already dictate. It records in memory
 and uploads to the authenticated `/dictation/transcribe` storage endpoint only
 on confirmation.
-Whisper is available on all plans without consuming chat credits; its server
+Whisper is available to every signed-in user; its server
 credential is never exposed to the browser. Unsupported recording environments
 show a disabled microphone. Every supported browser uses Whisper; there are
 no browser speech-recognition or language-pack installation flows.
@@ -1550,17 +1557,19 @@ the audio container and inspects its duration before contacting OpenAI, requires
 signed-in user (bots and internal callers are refused), and rate limits each
 user to 60 attempts per hour (failed requests and retries count). Hourly limits
 show “Dictation limit reached. Please try again later.” and are not automatically retried.
-The backend records provider-reported audio seconds in the shared AI usage system
-and uses Whisper's per-minute model pricing without charging user credits.
+The backend records provider-reported audio seconds in the shared observational
+`ai_usage` table using Whisper's per-minute rate without billing users.
 
 Desktop composer and conversation body text use 15px type. Mobile keeps its
 existing text sizing.
 
 - Contenteditable composer (placeholder `Ask AI, @mention anything` / `Describe the edit…`).
-- Model picker button showing the current model (e.g. `Gemini 4 Hydrogen`). All
+- Model picker button showing the current model (e.g. `Sonnet 5.5`, `Gemini 4 Hydrogen`,
+  or a custom `<slug>/<model-id>` model from **Settings → Providers**). All
   catalog models are unlocked (`Sonnet 5.5`, `Opus 5.5`, `Haiku 5.5`,
-  `GPT-6 Astra`, `GPT-6.2 Sol`, `GPT-6 Luna`, and `Gemini 4 Hydrogen`);
-  in dev, heavy models carry a `2.5× usage` / `5× usage` hint.
+  `GPT-6 Astra`, `GPT-6.2 Sol`, `GPT-6 Luna`, and `Gemini 4 Hydrogen`), with
+  zero paywalls or plan locks; custom provider models appear in their own
+  provider groups alongside built-in models.
 - `Send` button (disabled when empty). While streaming it becomes `Stop generating`.
 
 On desktop, production AI, new agent, and channel composers use 28px circular

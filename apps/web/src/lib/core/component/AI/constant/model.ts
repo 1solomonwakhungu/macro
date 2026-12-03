@@ -114,29 +114,28 @@ export const MODEL_PROVIDER_ICON: ExhaustiveMap = {
   'google/gemini-4-hydrogen': GoogleIcon,
 };
 
-/** Default model for paid users. */
+/** Default workspace model. */
 export const DEFAULT_MODEL: TModel = Model.sonnet55;
 
 /**
- * Models a free user may select, generated from the backend's free tier
- * (`chat::domain::models::FREE_MODEL`). Every other model is paid-only: the
- * backend rejects it with a 403, and the selector shows it locked, where
- * selecting one opens the paywall.
+ * Generated from the backend's `FreeTierModel` schema; kept as the lightweight
+ * default for background AI features (such as database AI and Home suggestions).
+ * All models in {@link Model} are unlocked without plan gating.
  */
 export const FREE_MODELS: readonly TModel[] = Object.values(FreeTierModel);
 
 /**
- * Default model for free users, and the model for AI that runs for every plan
- * without a model choice (e.g. Home suggestions).
+ * Lightweight default model used for AI features that run without an explicit
+ * model choice (e.g. Home suggestions and database AI).
  */
 export const FREE_DEFAULT_MODEL: TModel = FREE_MODELS[0];
 
-/** Models a paid user may select. */
+/** All built-in workspace models (unlocked for every account). */
 export const PAID_MODELS: readonly TModel[] = Object.values(Model);
 
 /**
  * Model for database AI: question answering, the database assistant, and chats
- * opened from a database. Available on both free and paid plans.
+ * opened from a database.
  */
 export const DATABASE_MODEL: TModel = FREE_DEFAULT_MODEL;
 

@@ -80,7 +80,7 @@ const comparisonRows: ComparisonRow[] = [
   { feature: 'Open source', macro: 'Yes, end to end', them: 'No, closed box' },
   {
     feature: 'Pricing model',
-    macro: 'Flat, by company stage',
+    macro: 'Free (bring your own AI providers)',
     them: 'Per seat, by plan tier',
   },
 ];

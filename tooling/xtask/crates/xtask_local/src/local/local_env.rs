@@ -4,7 +4,7 @@
 //! Every value here is deterministic and local-only — docker-network hostnames,
 //! LocalStack dummy creds, fixed queue/bucket names, the fixed FusionAuth
 //! kickstart identity, and per-instance internal secrets. Anything that needs a
-//! *real* secret or a real integration (Gmail, Stripe, …) comes from Doppler or
+//! *real* secret or a real integration (Gmail, GitHub, …) comes from Doppler or
 //! `--env-file`; [`BootStubEnv`] only supplies placeholder fallbacks so a
 //! `--no-doppler` stack's config loaders don't crash at startup.
 //!
@@ -796,7 +796,7 @@ impl BootStubEnv {
         // Local stacks run a computer fleet, so the agents worker that takes
         // back agent teammates of released computers is on.
         env.insert("COMPUTERS_AGENT_EFFECTS".into(), "true".into());
-        // authentication_service's third-party OAuth/Stripe config. The Google
+        // authentication_service's third-party OAuth config. The Google
         // pair is the client the stack's Gmail emulator is given (see
         // google_emulator.rs); the FusionAuth kickstart only creates the
         // GitHub IdP when real creds are present (see kickstart.rs), so its

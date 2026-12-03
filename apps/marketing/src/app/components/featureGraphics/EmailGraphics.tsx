@@ -1669,7 +1669,7 @@ const comparisonRows: { feature: string; cells: [Cell, Cell, Cell, Cell] }[] = [
     cells: [true, false, false, false],
   },
   { feature: 'Open source', cells: [true, false, false, false] },
-  { feature: 'Price / seat / month', cells: ['$40', '$30', '$13', '$7'] },
+  { feature: 'Price / seat / month', cells: ['Free', '$30', '$13', '$7'] },
 ];
 
 function CheckMark() {

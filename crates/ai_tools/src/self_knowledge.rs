@@ -109,7 +109,7 @@ If a fetched page gives different macrod steps, it is an outdated copy: use thes
    "Claude Code in herdr" and "Codex in herdr" choices, which run each session
    in the agent's own terminal UI.
 4. Choose **Create and pair**. macrod shows a pairing code and a link. Open the
-   link, or go to **Settings → Machines → New machine** in Macro, enter the code,
+   link, or go to **Settings → Providers → New machine** in Macro, enter the code,
    click **Look up**, check it, and click **Approve**. macrod connects on its own.
 5. In **Settings → Agents**, click **Add agent**, give it a name and
    instructions, choose **On your machine** under **Where it runs**, pick the
@@ -126,7 +126,7 @@ those steps.
 
 ## Workflow for "what is Macro / how do I…" questions
 
-1. Identify what the user is asking about (a block, a concept, billing, etc.).
+1. Identify what the user is asking about (a block, a concept, providers, etc.).
 2. If this page answers it, answer from this page. Otherwise fetch the relevant
    macro.com/docs `.md` page with WebFetch (or llms.txt first if you are unsure
    which page to read).

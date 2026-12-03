@@ -80,7 +80,7 @@ const comparisonRows: ComparisonRow[] = [
     them: 'No',
     themNo: true,
   },
-  { feature: 'Pricing', macro: 'Flat, by stage', them: 'Per seat, by tier' },
+  { feature: 'Pricing', macro: 'Free (BYO AI)', them: 'Per seat, by tier' },
 ];
 
 const USER_QUOTES: { name: string; text: string }[] = [

@@ -8,7 +8,7 @@
 # containing a bearer token to this file. Keep the resulting config private.
 #
 # The machine's name, ownership (private or team), and permission bypass are
-# not set here: change them on the web at Settings → Machines.
+# not set here: change them on the web at Settings → Providers.
 #
 # Optional: activate one of the `[[providers]]` entries defined below.
 # active_provider = "claude-proxy"

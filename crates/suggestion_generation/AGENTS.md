@@ -39,8 +39,8 @@ scheduling runtime.
   judging through the tools; no reconciliation, ranking or retiring here.
 - The lifecycles are pure tables in `src/domain/`, each tested over every
   pair, and storage guards every write with them (see **State machines**).
-- Nightly: people on a paid plan (`Plans`, from AI billing's entitlements)
-  seen in the last week (`suggestion_audience`: an app load with suggestions on,
+- Nightly: all eligible users (`Plans`, wired as always-allow with no paid-plan
+  gating) seen in the last week (`suggestion_audience`: an app load with suggestions on,
   `POST /scheduled-action/suggestions/seen?timezone=` from the web app, the onboarding start, and suggestions feed
   reads with a time zone, the last through `audience::PaidAudience`). Each
   row stores `next_run_at`, a time of the person's own inside 2 to 5 am in

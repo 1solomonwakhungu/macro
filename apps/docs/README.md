@@ -29,7 +29,7 @@ website's local servers and CloudFront function. The build also emits static
 fallbacks for other hosts. Deploy the website stack together with the site to
 activate the edge records. `/docs`, the old introduction, and `/migrate` lead to
 the switching guide; product guides lead to features. The retired FAQ leads to
-Pricing, with its remaining guidance in Email, the switching guide, Teams & Admin,
+Support, with its remaining guidance in Email, the switching guide, Teams & Admin,
 and Security. Queries survive redirects,
 and legacy feature heading fragments open the embedded reference section.
 

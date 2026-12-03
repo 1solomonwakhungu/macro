@@ -268,7 +268,7 @@ export function TeamGeneral(props: { team: TeamSummary }) {
           <SettingsCard>
             <SettingsRow
               label="Name"
-              description="What your team is called — shown in invitations and billing."
+              description="What your team is called — shown in invitations."
               hideDescriptionOnMobile
             >
               <Show

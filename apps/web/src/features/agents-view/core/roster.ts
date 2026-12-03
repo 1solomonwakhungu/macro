@@ -174,7 +174,7 @@ function availability(
     };
   if (state.poweredOff)
     return {
-      unavailableReason: 'Turn its computer on in Settings → Machines',
+      unavailableReason: 'Turn its computer on in Settings → Providers',
     };
   if (state.disconnected)
     return {

@@ -13,7 +13,6 @@ config:
   authentication-service:cursor_api_key_kms_deletion_window_days: 30
   authentication-service:fusionauth_client_secret_key: fusionauth-client-secret-prod
   authentication-service:service_internal_auth_key: document-storage-service-auth-key-prod
-  authentication-service:stripe_secret_key: stripe-prod
   authentication-service:macro_cache_secret_key: macro-cache-prod
   authentication-service:jwt_secret_key: fusionauth-jwt-secret-prod
   authentication-service:fusionauth_client_id: fusionauth-client-id-key-prod
@@ -22,7 +21,6 @@ config:
   authentication-service:google_client_secret_key: google-client-secret-prod
   authentication-service:macro_api_token_private_secret_key: macro-api-token-private-key-prod
   authentication-service:macro_api_token_expiry_seconds: 3600
-  authentication-service:stripe_webhook_secret_key: stripe-webhook-secret-prod
   authentication-service:fusionauth_tenant_id: a3e53c3d-8d6a-3e92-d64c-fa3bf30a60be
   authentication-service:github_client_id_key: github-client-id-prod
   authentication-service:github_client_secret_key: github-client-secret-prod

@@ -9,16 +9,31 @@ description: "Run an agent from Macro or give your agent access to your Macro wo
 
 | Agent | How to connect |
 | --- | --- |
-| **Cursor** | [Connect Cursor Cloud](/AI/cursor) with your Cursor API key. |
-| **Claude** | Run Claude Code with MacroD, or [add Macro MCP to Claude chat](/AI/mcp/overview#claude). |
+| **Claude Code** | Run Claude Code with MacroD (also the default harness for custom provider instances in **Settings → Providers**), or [add Macro MCP to Claude chat](/AI/mcp/overview#claude). |
+| **Antigravity CLI** | Run Antigravity CLI (`agy acp`) with MacroD. |
+| **Codex** | Run Codex CLI with MacroD, or connect Codex Cloud in **Settings → Providers**. |
+| **OpenCode / Hermes / Pi** | Run OpenCode, Hermes, or Pi (`pi-acp`) with MacroD. |
+| **Cursor** | [Connect Cursor Cloud](/AI/cursor) with your Cursor API key in **Settings → Providers**. |
 | **ChatGPT** | [Add Macro MCP](/AI/mcp/overview#chatgpt) as a custom app in ChatGPT. |
-| **Hermes** | Run Hermes with MacroD. |
 
 Using MacroD? Start with [Connect your machine](#connect-your-machine).
 
+## Custom providers and the ACP Registry
+
+Open **Settings → Providers** to add custom API endpoints (such as an Anthropic proxy, OpenRouter, or a local Ollama server) with your own base URL, API key, wire protocol, and discovered or manual model IDs.
+
+- Custom provider instances default to **Claude Code** and can switch across the 6 custom-endpoint built-in CLI harnesses (**Claude Code**, **Antigravity CLI**, **Codex**, **OpenCode**, **Hermes**, **Pi**), an **ACP Registry** agent, or a **custom ACP command** (**Cursor** connects separately via its own Cursor API key).
+- Mark any saved provider as **Default for Workspace AI** or pick its `<slug>/<model-id>` models from any model selector to power **@Macro** chat, inline AI edits, database AI, and agent sessions.
+- Browse and install agents from the official **ACP Registry** directly in **Settings → Providers** on desktop, or from the command line:
+
+```bash
+macrod registry list
+macrod registry install <agent-id>
+```
+
 ## Connect your machine
 
-Use these steps for a server or your own computer. You need macOS, Linux, or Windows and an installed, signed-in agent. MacroD detects Claude Code, Codex, OpenCode, OpenClaw, and Hermes. Choose **Custom command** for another Agent Client Protocol (ACP) agent.
+Use these steps for a server or your own computer. You need macOS, Linux, or Windows and an installed, signed-in agent. MacroD detects **Claude Code**, **Antigravity CLI (`agy acp`)**, **Codex**, **OpenCode**, **Hermes**, **Pi**, and **OpenClaw**, and installs additional agents from the **ACP Registry**. Choose **Custom command** for another Agent Client Protocol (ACP) agent.
 
 1. **Install MacroD.** Choose your operating system below, or download the archive for your system from [Macro releases](https://github.com/macro-inc/macro/releases).
 
@@ -46,7 +61,7 @@ Use these steps for a server or your own computer. You need macOS, Linux, or Win
 
    On macOS and Linux, start `macrod` inside [Herdr](https://herdr.dev) and **Quickstart** also offers **Claude Code in herdr** and **Codex in herdr**. Each session then runs in the agent's own terminal interface, in a Herdr tab you can open and type into.
 
-3. **Approve the pairing in Macro.** Open the pairing link shown in your terminal, or go to **Settings → Machines → New machine**. Enter the device code and click **Look up**. Check the computer and its permissions, then click **Approve**.
+3. **Approve the pairing in Macro.** Open the pairing link shown in your terminal, or go to **Settings → Providers → New machine**. Enter the device code and click **Look up**. Check the computer and its permissions, then click **Approve**.
 
 Use a dedicated workspace folder. Review sharing before enabling permission bypass. Keep MacroD running and the computer awake while you use the agent. MacroD connects out to Macro, so you can use it without opening inbound ports.
 
@@ -84,7 +99,7 @@ Each machine has its own configuration. The first one uses `~/.macrod/macrod.tom
 macrod --profile work
 ```
 
-A profile keeps its configuration in `~/.macrod/profiles/work.toml` and pairs as a new machine named after your computer and the profile, such as `my-laptop · work`. Rename it in **Settings → Machines**. Run `macrod --profile work` again to reconnect it.
+A profile keeps its configuration in `~/.macrod/profiles/work.toml` and pairs as a new machine named after your computer and the profile, such as `my-laptop · work`. Rename it in **Settings → Providers**. Run `macrod --profile work` again to reconnect it.
 
 If you start `macrod` while another `macrod` already runs the default configuration, it offers to create a profile and suggests a name. Press <kbd>Enter</kbd> to accept it or type another name, then set up the new machine in **Quickstart**.
 
@@ -128,14 +143,14 @@ or start `macrod` with `MACROD_NO_UPDATE=1` set. `macrod` then only changes when
 
 <Accordion title="Troubleshooting">
 
-Check **Settings → Machines** for the machine’s status and **Logs** in the MacroD terminal for errors. To reconnect, run `macrod` again. If you removed the machine from Macro, pair it again.
+Check **Settings → Providers** for the machine’s status and **Logs** in the MacroD terminal for errors. To reconnect, run `macrod` again. If you removed the machine from Macro, pair it again.
 
 - **Your agent is missing from Quickstart:** check that it is installed and its command is available in the terminal where you launch `macrod`. For a different ACP agent, use **Custom command**.
 - **Your code is invalid or expired:** start a new pairing from the terminal and enter the new code. The code in the screenshot is only an example.
 - **Your machine is offline:** check that your computer is awake, `macrod` is running, and it can reach Macro. Check the terminal's **Logs** tab for errors. The same logs are saved to `~/.macrod/logs/macrod.log` (`%USERPROFILE%\.macrod\logs\macrod.log` on Windows); a profile started with `--profile <name>` saves to `~/.macrod/profiles/logs/<name>.log`), so they are still there after `macrod` stops or restarts. Each run starts with a `macrod started` line and, unless the process was killed, ends with why it stopped. At about 10 MB the log moves to `macrod.log.1`.
-- **`macrod` says your config sets `[identity]` or a `scope` in `[credentials]`:** delete those lines from `~/.macrod/macrod.toml`. The machine's name, access, and permission bypass are set in **Settings → Machines**.
+- **`macrod` says your config sets `[identity]` or a `scope` in `[credentials]`:** delete those lines from `~/.macrod/macrod.toml`. The machine's name, access, and permission bypass are set in **Settings → Providers**.
 - **`macrod` asks you to pair again after an update:** run `macrod` from the project folder you used to start it in. It moves that folder's `macrod.toml` into `~/.macrod` and tells you the command to use from now on. Run `macrod profiles` to see every machine on your computer.
-- **You had `allow_permission_bypass = false` in `macrod.toml`:** that setting is gone, and your computer no longer has a local veto. Whether a machine may bypass permission requests is set by the machine's managers in **Settings → Machines**, under **Allow bypassing permission requests**.
+- **You had `allow_permission_bypass = false` in `macrod.toml`:** that setting is gone, and your computer no longer has a local veto. Whether a machine may bypass permission requests is set by the machine's managers in **Settings → Providers**, under **Allow bypassing permission requests**.
 
 </Accordion>
 

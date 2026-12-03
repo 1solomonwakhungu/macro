@@ -30,8 +30,8 @@ verified live against a local stack (`just run_local`, which needs no terminal: 
 | [activity.md](activity.md) | Activity |
 | [notifications.md](notifications.md) | Notifications |
 | [external.md](external.md) | External tab: linking WhatsApp by QR, adding and sharing external chats, mocking `/whatsapp` and `/external-chats` |
-| [settings.md](settings.md) | Settings sections, including Slack import and team membership |
-| [onboarding.md](onboarding.md) | Onboarding resume links, bypass, and setup plan |
+| [settings.md](settings.md) | Settings sections, including Providers (BYO providers, local harnesses, ACP Registry), Slack import, and team membership |
+| [onboarding.md](onboarding.md) | Onboarding resume links, bypass, team setup, and routines step |
 | [setup-cards.md](setup-cards.md) | Sidebar import and setup cards, the connector import dialog, and permanent dismissal |
 | [canvas.md](canvas.md) | Canvas colors and link paste |
 | [soup-live-updates.md](soup-live-updates.md) | Live updates in flat Soup lists |
@@ -109,9 +109,9 @@ Projects are part of Tasks: `/projects` and the former Projects guide redirect t
 
 On `/email`, verify both provider buttons hand off to the shared signup flow. On phones, the visible labels shorten to Google and Microsoft while their accessible names stay intact. In the sharing demo, check that the email and contact mentions appear in the sent message, the acknowledgment stays in view, and autoplay does not change the frame height. Reduced motion shows the finished exchange.
 
-Main benefits starts with Replace 27+ apps (`/replace-apps`), followed by Company graph, AI tagging, Automatic permissions, Workspace events, and Unified search. The replacement page reuses the pricing savings calculator below a compact wall of app logos; check seat changes, tool toggles, and plan selection on desktop and mobile. The other benefit routes render centered feature-style overviews and annotated graphics on black with faint localized glow, without colored poster frames. Check all five on desktop and mobile, and confirm playing a demo replaces the diagram with a visible video. The original MDX remains available under Setup and reference. Verify the overview, expand the guide, and test a legacy heading fragment. Existing guide URLs remain valid; the event overview is at `/docs/concepts/event-system` and links to the routine trigger reference.
+Main benefits starts with Replace 27+ apps (`/replace-apps`), followed by Company graph, AI tagging, Automatic permissions, Workspace events, and Unified search. The replacement page reuses the savings calculator below a compact wall of app logos (with Macro priced at $0 / Free); check seat changes and tool toggles on desktop and mobile. The other benefit routes render centered feature-style overviews and annotated graphics on black with faint localized glow, without colored poster frames. Check all five on desktop and mobile, and confirm playing a demo replaces the diagram with a visible video. The original MDX remains available under Setup and reference. Verify the overview, expand the guide, and test a legacy heading fragment. Existing guide URLs remain valid; the event overview is at `/docs/concepts/event-system` and links to the routine trigger reference.
 
-On `/pricing`, verify Free ($0), Pro ($40), and Max ($200) prices, signup links, the expandable plan comparison, and shared FAQ keyboard toggles. Test calculator seats and tool selection on desktop and mobile. The customer story uses a native video with an accessible play button.
+`/pricing` redirects to `/`; there are no paid plan tiers or pricing routes on the public website.
 
 Agent API hosting: chat, routines, preview control, and public MCP share the
 agent harness service; browser gateway paths remain unchanged. See the

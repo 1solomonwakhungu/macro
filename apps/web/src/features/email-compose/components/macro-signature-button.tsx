@@ -11,14 +11,13 @@ interface MacroSignatureButtonProps {
 export const MacroSignatureButton = (props: MacroSignatureButtonProps) => {
   return (
     <Show when={props.visible}>
-      <Tooltip label="Subscribe to remove watermark">
+      <Tooltip label="Remove Macro signature">
         <button
           type="button"
           class="hover:bg-hover pointer-events-auto"
           tabindex={-1}
           // The text area uses non delegated events to capture on click and restore focus
-          // to the editor. We want to capture the click here so we can open the paywall.
-          // That's why we use `on:click` instead of `onClick`
+          // to the editor. Capture the click here using `on:click` instead of `onClick`.
           on:click={(e) => {
             e.stopImmediatePropagation();
             props.onUpgrade?.();

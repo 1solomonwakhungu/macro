@@ -4471,7 +4471,10 @@ const comparisonRows: {
     feature: 'Open source (AGPLv3)',
     cells: [true, false, false, false, false],
   },
-  { feature: 'Price / seat / month', cells: ['$40', '$10', '$4', '$12', '$6'] },
+  {
+    feature: 'Price / seat / month',
+    cells: ['Free', '$10', '$4', '$12', '$6'],
+  },
 ];
 
 function CheckMark() {

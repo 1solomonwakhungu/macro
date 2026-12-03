@@ -140,7 +140,7 @@ Local authentication includes a working signing key pair for Macro API tokens,
 which settings actions such as enabling CRM require. New teams start with CRM
 disabled; enable it in Settings > CRM before creating pipelines.
 
-The stack supplies stubbed values for required configuration, including third-party integrations (GitHub, Stripe, CloudFront). Those flows do not work against real services with the stubs. Email attachments are the exception: they are signed with a key of the stack's own for its storage route, so drafts upload and received attachments download. Local auth, documents, and search work independently. Google is the exception: without a real Google OAuth client the stack runs the [Gmail emulator](#google-sign-in-and-gmail-without-a-google-account) in Google's place, so Google sign-in, Gmail linking and mail sync work with seeded users.
+The stack supplies stubbed values for required configuration, including third-party integrations (GitHub, CloudFront). Those flows do not work against real services with the stubs. Email attachments are the exception: they are signed with a key of the stack's own for its storage route, so drafts upload and received attachments download. Local auth, documents, and search work independently, and no Stripe account or mandatory server AI keys are required. Google is the exception: without a real Google OAuth client the stack runs the [Gmail emulator](#google-sign-in-and-gmail-without-a-google-account) in Google's place, so Google sign-in, Gmail linking and mail sync work with seeded users.
 
 To use a real integration locally, supply its keys via `--env-file` — see [Integration Secrets](#integration-secrets) below.
 
@@ -293,9 +293,10 @@ A stack whose environment names no real Gemini key
 environment the stack is started from) starts
 the model emulator (`crates/model_emulator`) as the `model_emulator` service,
 and `OVERRIDE_GOOGLE_GENERATIVE_AI_API_URL` points the agent harness's Gemini
-client at it (`xtask_local`'s `model_emulator.rs`). A new local user is on
-the free plan, whose model is Gemini 4 Hydrogen, so the assistant's turns are answered by the
-emulator, not by a model provider. Image generation does not go through it.
+client at it (`xtask_local`'s `model_emulator.rs`). All models are unlocked
+without plan tiers; turns sent to Gemini (`Gemini 4 Hydrogen`) are answered by
+the emulator rather than an external model provider. Image generation does not
+go through it.
 
 - Every message is answered `OK.` until a script says otherwise. Add one with
   `PUT /_emulator/scripts/{name}` (the model's turns: text, tool calls, or
@@ -304,8 +305,10 @@ emulator, not by a model provider. Image generation does not go through it.
   the default instance and the window's port on a named one
   (`docker compose port model_emulator 8080`). `GET /_emulator/requests`
   lists what the assistant sent. See the crate's `AGENTS.md`.
-- Models of the other providers (a paid plan's choices) are not emulated: the
-  stack's placeholder keys make those calls fail.
+- Models on the other built-in providers (Anthropic, OpenAI, Fireworks,
+  Cerebras) are not emulated: without real server keys they fail with the
+  stack's placeholder keys unless you route through a custom provider instance
+  configured in **Settings → Providers**.
 
 With a real Gemini key in the environment the emulator does not start.
 
@@ -413,8 +416,11 @@ A `--no-doppler` stack supplies deterministic stubs for required configuration. 
 | Pipedream | `PIPEDREAM_CLIENT_ID`, `PIPEDREAM_CLIENT_SECRET`, `PIPEDREAM_PROJECT_ID` | Placeholders satisfy the harness configuration loader; Pipedream integrations require real credentials. |
 | Microsoft login / Outlook | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID` | The Outlook emulator answers in Microsoft's place: Microsoft sign-in, Outlook linking and Outlook calendar sync work with its seeded users, never a real account. A real client id switches the emulator off. |
 | GitHub login | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_IDP_ID` | Login with GitHub is unavailable |
-| Stripe billing | `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID` | Checkout and subscription endpoints fail. Signup skips Stripe and leaves profile billing unset, so free-team creation works. Only the required legacy account field stores a local placeholder. |
+| BYO AI providers (local encryption) | `PROVIDER_CONFIG_ENCRYPTION_KEY` | Optional local AES-256-GCM passphrase for encrypting user provider API keys when AWS KMS is absent. Set the same non-empty value on both `authentication_service` and `agent_harness_service` (under `just run_local`, LocalStack KMS is already provisioned automatically). |
+| BYO AI providers (local/LAN hosts) | `PROVIDER_CONFIG_ALLOW_PRIVATE_HOSTS` | Defaults to `false` (SSRF protection blocks loopback/private/LAN IPs). Set to `true` on `authentication_service` and `agent_harness_service` to allow custom provider routing and `/models` discovery against local servers such as Ollama or LM Studio. |
 | CloudFront signed URLs | `DOCUMENT_STORAGE_SERVICE_CLOUDFRONT_DISTRIBUTION_URL`, `DOCUMENT_STORAGE_SERVICE_CLOUDFRONT_SIGNER_PUBLIC_KEY_ID`, `DOCUMENT_STORAGE_SERVICE_CLOUDFRONT_SIGNER_PRIVATE_KEY` | Document download URLs are unsigned (fine against local S3) |
+
+Stripe billing is removed and no Stripe credentials or mandatory server-wide AI provider keys are required to run locally: you can configure your own provider URLs, API keys, and local CLI/ACP harnesses in **Settings → Providers** (`/app/settings/providers`).
 
 The other stubbed keys (`REDIS_HOST`, `MACRO_DB_URL`, `INTERNAL_API_KEY`, `AUTHENTICATION_SERVICE_SECRET_KEY`, `ACCOUNT_LINK_STATE_SECRET`, `OPENSEARCH_USERNAME`, `OPENSEARCH_PASSWORD`) are internal plumbing with correct local values — you never need to override them.
 
