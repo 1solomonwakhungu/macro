@@ -9,8 +9,8 @@ import type {
   Attachment,
   Attachments,
   ChatMessageWithAttachments,
-  Model,
   UploadQueue,
+  WorkspaceModelId,
 } from '@core/component/AI/types';
 import { useUploadAttachment } from '@core/component/AI/util/uploadToChat';
 import type { Accessor, ParentProps } from 'solid-js';
@@ -19,8 +19,8 @@ import { createContext, createSignal, useContext } from 'solid-js';
 // ---- Uncreated state (always present) ----
 
 type ChatInputState = {
-  model: Accessor<Model>;
-  setModel: (model?: Model) => void;
+  model: Accessor<WorkspaceModelId>;
+  setModel: (model?: WorkspaceModelId) => void;
   isGenerating: Accessor<boolean>;
   setIsGenerating: (generating: boolean) => void;
   attachments: Attachments;
@@ -31,13 +31,15 @@ const ChatInputCtx = createContext<ChatInputState>();
 
 export function ChatInputProvider(
   props: ParentProps & {
-    model?: Model;
+    model?: WorkspaceModelId;
     isGenerating?: boolean;
     initialAttachments?: Attachment[];
   }
 ) {
-  const [model, _setModel] = createSignal<Model>(props.model ?? DEFAULT_MODEL);
-  const setModel = (m?: Model) => _setModel(m ?? DEFAULT_MODEL);
+  const [model, _setModel] = createSignal<WorkspaceModelId>(
+    props.model ?? DEFAULT_MODEL
+  );
+  const setModel = (m?: WorkspaceModelId) => _setModel(m ?? DEFAULT_MODEL);
 
   const [isGenerating, setIsGenerating] = createSignal<boolean>(
     props.isGenerating ?? false

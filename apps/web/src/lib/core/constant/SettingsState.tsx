@@ -1,5 +1,8 @@
 import { DEFAULT_ROUTE } from '@app/constants/defaultRoute';
-import { useMobileSettings } from '@app/features/settings/context/mobile-settings';
+import {
+  useMobileSettings,
+  useOptionalMobileSettings,
+} from '@app/features/settings/context/mobile-settings';
 import { routeParams, type SplitLocation } from '@app/lib/split-router';
 import { paneRootMatch, paneRoute } from '@app/routes/app-route';
 import { globalSplitManager } from '@app/signal/splitLayout';
@@ -260,4 +263,19 @@ export const useSettingsState = () => {
     activeTabId: () => (isMobile() ? mobileSettings.page() : activeTabId()),
     toggleSettings,
   };
+};
+
+/**
+ * Returns {@link useSettingsState} when mounted inside the app shell, or
+ * `undefined` inside isolated debug/test harnesses without router or mobile
+ * settings providers.
+ */
+export const useOptionalSettingsState = () => {
+  const mobileSettings = useOptionalMobileSettings();
+  if (!mobileSettings) return undefined;
+  try {
+    return useSettingsState();
+  } catch {
+    return undefined;
+  }
 };

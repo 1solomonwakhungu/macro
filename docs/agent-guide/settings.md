@@ -523,7 +523,7 @@ Left nav (feature and platform gates still apply):
   sidebar can be collapsed, **Routines** (`/app/settings/routines`) follows Agents.
 - **Personal**: Account, Appearance, Notifications, Keyboard shortcuts, Downloads, then the native app page (**iOS App**, **Android App** or **Desktop App**) inside the native apps.
 - **Workspace**: Tags, Integrations (email, accounts, team Slack export, AI apps and agent tools).
-- **Developer**: Machines, MCP server, API Keys, Account Managers, Bots.
+- **Developer**: Providers, MCP server, API Keys, Account Managers, Bots.
 
 **Downloads** (`/app/settings/downloads`; in a browser the old
 `/app/settings/mobile-app` and `/app/settings/desktop-app` links land on it)
@@ -657,7 +657,7 @@ language has loaded, PostHog stores it on the person as `interface_language`
 `interface_language`.
 
 Existing settings URLs remain valid; `connections` still opens Integrations,
-`agent-connections` aliases Integrations, `harness` aliases Machines (tab id `Harness`, slug `runtimes`),
+`agent-connections` aliases Integrations, `providers` and `harness` alias Providers (tab id `Harness`, slug `runtimes`),
 and legacy `billing`, `usage`, and `subscription` slugs fall back to Account.
 
 `Team → Members` (`/app/settings/team-members`; every row, owner, admin,

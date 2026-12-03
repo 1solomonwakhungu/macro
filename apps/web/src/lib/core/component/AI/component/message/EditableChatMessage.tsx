@@ -8,7 +8,7 @@ import {
 } from '@core/component/AI/context';
 import { useGetChatAttachmentInfo } from '@core/component/AI/signal/attachment';
 import { createMentionAttachmentCallbacks } from '@core/component/AI/signal/mention-attachment-callbacks';
-import type { Attachment, Model } from '@core/component/AI/types';
+import type { Attachment, WorkspaceModelId } from '@core/component/AI/types';
 import { onMount } from 'solid-js';
 
 function EditableChatMessageInner(props: {
@@ -17,7 +17,7 @@ function EditableChatMessageInner(props: {
   attachments: Attachment[];
   onAccept: (r: ChatSendInput) => void;
   onCancel: () => void;
-  model: Model;
+  model: WorkspaceModelId;
 }) {
   const input = useChatInputContext();
   const { getAttachmentFromMention } = useGetChatAttachmentInfo();
@@ -61,7 +61,7 @@ export function EditableChatMessage(props: {
   attachments: Attachment[];
   onAccept: (r: ChatSendInput) => void;
   onCancel: () => void;
-  model: Model;
+  model: WorkspaceModelId;
 }) {
   return (
     <ChatInputProvider

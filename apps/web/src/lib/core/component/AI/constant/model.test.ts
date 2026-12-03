@@ -7,6 +7,8 @@ import {
   databaseModelForPlan,
   defaultModelForPlan,
   FREE_DEFAULT_MODEL,
+  isCustomProviderModelId,
+  isWorkspaceModelId,
   MODEL_PRETTYNAME,
   MODEL_PROVIDER,
   Model,
@@ -85,6 +87,22 @@ describe('parseModel', () => {
     expect(parseModel('')).toBeUndefined();
     expect(parseModel(null)).toBeUndefined();
     expect(parseModel(undefined)).toBeUndefined();
+  });
+
+  it('recognizes custom provider <slug>/<model-id> workspace model ids without treating built-in or retired ids as custom', () => {
+    expect(isCustomProviderModelId('claude-proxy/claude-sonnet-4-5')).toBe(
+      true
+    );
+    expect(isCustomProviderModelId('local_ollama/llama3.3:70b')).toBe(true);
+    expect(isWorkspaceModelId('claude-proxy/claude-sonnet-4-5')).toBe(true);
+    expect(isWorkspaceModelId(Model.sonnet55)).toBe(true);
+
+    expect(isCustomProviderModelId(Model.sonnet55)).toBe(false);
+    expect(isCustomProviderModelId('openai/gpt-5.6-mini')).toBe(false);
+    expect(isCustomProviderModelId('no-slash')).toBe(false);
+    expect(isCustomProviderModelId('UPPER/model')).toBe(false);
+    expect(isCustomProviderModelId('slug/')).toBe(false);
+    expect(isCustomProviderModelId('/model')).toBe(false);
   });
 });
 
