@@ -68,11 +68,6 @@ pub(crate) fn config_values() -> serde_json::Value {
         "GOOGLE_CLIENT_SECRET_KEY": "google-client-secret",
         "OPENAI_DOMAIN_VERIFICATION_TOKEN": "test-token",
         "AUTHENTICATION_SERVICE_SECRET_KEY": "auth-secret-name",
-        "AI_USAGE_FREE_INCLUDED_ALLOWANCE_CENTS": 500,
-        "AI_USAGE_INCLUDED_ALLOWANCE_CENTS": 2000,
-        "AI_USAGE_BUSINESS_INCLUDED_ALLOWANCE_CENTS": 6000,
-        "AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS": 10000,
-        "AI_USAGE_OVERAGE_MARKUP_PERCENT": 5,
         "KAFKA_BROKERS": "localhost:9092",
         "DATABASE_URL": "postgres://user:password@localhost:5432/macrodb",
         "REDIS_URI": "redis://localhost:6379",
@@ -99,26 +94,22 @@ pub(crate) fn config_values() -> serde_json::Value {
 }
 
 #[test]
-fn authentication_key_is_required_with_billing_disabled_or_enabled() {
-    for billing in [false, true] {
-        let mut values = config_values();
-        values["ENABLE_AI_USAGE_BILLING"] = serde_json::json!(billing);
-        values
-            .as_object_mut()
-            .unwrap()
-            .remove("AUTHENTICATION_SERVICE_SECRET_KEY");
-        let error = serde_json::from_value::<Config>(values).err().unwrap();
-        assert!(
-            error
-                .to_string()
-                .contains("AUTHENTICATION_SERVICE_SECRET_KEY")
-        );
+fn authentication_key_is_required() {
+    let mut values = config_values();
+    values
+        .as_object_mut()
+        .unwrap()
+        .remove("AUTHENTICATION_SERVICE_SECRET_KEY");
+    let error = serde_json::from_value::<Config>(values).err().unwrap();
+    assert!(
+        error
+            .to_string()
+            .contains("AUTHENTICATION_SERVICE_SECRET_KEY")
+    );
 
-        let mut values = config_values();
-        values["ENABLE_AI_USAGE_BILLING"] = serde_json::json!(billing);
-        values["AUTHENTICATION_SERVICE_SECRET_KEY"] = serde_json::Value::Null;
-        assert!(serde_json::from_value::<Config>(values).is_err());
-    }
+    let mut values = config_values();
+    values["AUTHENTICATION_SERVICE_SECRET_KEY"] = serde_json::Value::Null;
+    assert!(serde_json::from_value::<Config>(values).is_err());
 }
 
 #[tokio::test]
@@ -169,11 +160,6 @@ fn values() -> serde_json::Value {
     let mut values = serde_json::json!({
         "ENVIRONMENT": "local",
         "HARNESS_BOT_ID": "00000000-0000-0000-0000-000000000001",
-        "AI_USAGE_FREE_INCLUDED_ALLOWANCE_CENTS": 500,
-        "AI_USAGE_INCLUDED_ALLOWANCE_CENTS": 1500,
-        "AI_USAGE_BUSINESS_INCLUDED_ALLOWANCE_CENTS": 4500,
-        "AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS": 15000,
-        "AI_USAGE_OVERAGE_MARKUP_PERCENT": 25,
         "REPO_STORAGE_ROOT": "/data/agent-git",
         "MAX_REPO_SIZE_BYTES": 524288000,
         "PUSHES_PER_MINUTE": 30,

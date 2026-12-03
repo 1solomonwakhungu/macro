@@ -540,46 +540,9 @@ pub async fn build(
         ),
     );
 
-    // The AI billing gate reads allowances, credits, and overage state here;
-    // collection (Stripe) lives in the authentication service, which the
-    // recorder below asks to settle once a payer runs past their allowance
-    // and ENABLE_AI_USAGE_BILLING is enabled. This instance never settles.
-    let ai_pricing = config.ai_pricing();
-    let ai_billing = Arc::new(
-        ai_billing::domain::BillingServiceImpl::new(
-            ai_billing::outbound::RolesTeamsEntitlementSource::new(
-                (*user_permissions_service).clone(),
-                teams::outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
-            ),
-            ai_billing::outbound::PgUsageReader::new(db.clone()),
-            ai_billing::outbound::PgBillingRepo::new(db.clone(), ai_pricing),
-            ai_billing::outbound::HttpPaymentGateway::new(auth_service_client.clone()),
-            ai_pricing,
-        )
-        .with_enforcement(config.enable_ai_usage_enforcement),
-    );
     let admission: Arc<dyn ai_billing::AiAdmissionService> =
-        Arc::new(ai_billing::BillingAdmissionService::new(
-            ai_billing.clone(),
-            config.enable_ai_usage_enforcement,
-        ));
-    let recorder: Arc<dyn ai_usage::UsageRecorder> =
-        Arc::new(ai_billing::outbound::SettlingUsageRecorder::new(
-            Arc::new(
-                ai_usage::domain::service::UsageServiceImpl::new(
-                    ai_usage::outbound::PgUsageRepo::new(db.clone()),
-                )
-                .with_enforcement(config.enable_ai_usage_enforcement),
-            ),
-            ai_billing.clone(),
-            ai_billing::outbound::HttpSettlementTrigger::new(auth_service_client.clone()),
-            config.enable_ai_usage_billing,
-        ));
-
-    // Per-attempt observations use a separate journal and never feed the
-    // legacy settlement trigger, which remains counted-usage-only and gated by
-    // ENABLE_AI_USAGE_BILLING.
-    let recorder = ai_usage::with_tracking(recorder, ai_usage::pg_tracking(db.clone()));
+        Arc::new(ai_billing::DisabledAiAdmissionService);
+    let recorder: Arc<dyn ai_usage::UsageRecorder> = ai_usage::pg_recorder(db.clone());
 
     let decision_classifier = config
         .typesafe_api_key
@@ -961,12 +924,9 @@ pub async fn build(
 
     // Build the AI cost service. It backs both the admin query/pricing router
     // and the usage recorder threaded through the tool service context.
-    let usage_service = Arc::new(
-        ai_usage::domain::service::UsageServiceImpl::new(ai_usage::outbound::PgUsageRepo::new(
-            db.clone(),
-        ))
-        .with_enforcement(config.enable_ai_usage_enforcement),
-    );
+    let usage_service = Arc::new(ai_usage::domain::service::UsageServiceImpl::new(
+        ai_usage::outbound::PgUsageRepo::new(db.clone()),
+    ));
 
     tracing::info!("initialized ai cost service");
 
@@ -1026,7 +986,6 @@ pub async fn build(
         ai_admission: tool_service_context.admission.clone(),
         decisions,
         tool_free_completions,
-        ai_billing,
         internal_api_key: config.internal_api_key.clone(),
         config: Arc::new(config),
         notification_ingress_service,

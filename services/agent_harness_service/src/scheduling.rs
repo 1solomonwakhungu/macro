@@ -80,7 +80,7 @@ use scheduled_action::outbound::pg_routine_template_repo::PgRoutineTemplateRepo;
 use scheduled_action::outbound::pg_run_stops::{PgStopRelay, listen_for_stops};
 use scheduled_action::outbound::pg_scheduled_action_repo::PgScheduledActionRepo;
 use scheduled_action::outbound::pg_suggestion_repo::PgSuggestionRepo as PgRoutineSuggestionRepo;
-use scheduled_action::outbound::routine_plans::EntitlementRoutinePlans;
+use scheduled_action::outbound::routine_plans::UnrestrictedRoutinePlans;
 use scheduled_action::swagger::ApiDoc;
 use suggestion_generation::domain::audience::PaidAudience;
 use suggestion_generation::domain::model::GenerationAgent;
@@ -196,22 +196,16 @@ impl RequestSessions for CorrelationSessions {
     }
 }
 
-/// Paid plans, as AI billing sees them: a paid seat or an enterprise team.
-struct EntitlementPlans(ai_billing::composition::PgEntitlementSource);
+/// All users are treated as unlocked for suggestion generation.
+struct AllowAllPlans;
 
 #[async_trait::async_trait]
-impl suggestion_generation::domain::ports::Plans for EntitlementPlans {
+impl suggestion_generation::domain::ports::Plans for AllowAllPlans {
     async fn paid(
         &self,
-        user: &macro_user_id::user_id::MacroUserIdStr<'static>,
+        _user: &macro_user_id::user_id::MacroUserIdStr<'static>,
     ) -> Result<bool, rootcause::Report> {
-        use ai_billing::domain::EntitlementSource as _;
-        let entitlement = self
-            .0
-            .entitlement(user)
-            .await
-            .map_err(|error| rootcause::report!("{error:?}"))?;
-        Ok(entitlement.unlimited || entitlement.tier.is_paid())
+        Ok(true)
     }
 }
 
@@ -622,11 +616,8 @@ where
         PgGithubInstallationClaims::new(db.clone()),
     ));
     let inbox_delegates = Arc::new(PgInboxDelegates::new(db.clone()));
-    let ai_admission = ai_billing::composition::pg_admission_service(
-        db.clone(),
-        config.enable_ai_usage_enforcement,
-        config.ai_pricing(),
-    );
+    let ai_admission: Arc<dyn ai_billing::AiAdmissionService> =
+        Arc::new(ai_billing::DisabledAiAdmissionService);
     let sessions = Arc::new(AgentSessionClient::new(
         &format!("http://{harness_address}"),
         &config.internal_api_key,
@@ -646,12 +637,7 @@ where
         .map(|provider| -> Result<_> {
             Ok(Arc::new(JevClassifier::new(
                 provider,
-                ai_billing::composition::pg_settling_recorder(
-                    db.clone(),
-                    config.enable_ai_usage_enforcement,
-                    config.ai_pricing(),
-                    config.settlement_route()?,
-                ),
+                ai_usage::pg_recorder(db.clone()),
             )))
         })
         .transpose()?;
@@ -879,9 +865,7 @@ where
         )
         .with_event_routines(event_routines)
         .with_run_stops(run_stops)
-        .with_routine_plans(EntitlementRoutinePlans::new(
-            ai_billing::composition::pg_entitlement_source(db.clone()),
-        ))
+        .with_routine_plans(UnrestrictedRoutinePlans)
         .with_conditions_enabled(conditions_enabled)
         .with_target_validation(
             TargetValidation::new(Arc::clone(&sessions)).with_knob_entities(knob_entities),
@@ -927,12 +911,7 @@ where
         .with_finding(DraftFinding {
             model: Arc::new(routine_drafting::RouterDraftModels {
                 admission: Arc::clone(&ai_admission),
-                recorder: ai_billing::composition::pg_settling_recorder(
-                    db.clone(),
-                    config.enable_ai_usage_enforcement,
-                    config.ai_pricing(),
-                    config.settlement_route()?,
-                ),
+                recorder: ai_usage::pg_recorder(db.clone()),
             }),
             names: Arc::new(routine_drafting::SearchNames::new(search)),
         }),
@@ -977,9 +956,7 @@ where
     // the person's month of mail in one model call, recorded with the
     // first drafting session's usage.
     let generations = Arc::new(PgGenerationRepo::new(db.clone()));
-    let plans: Arc<dyn suggestion_generation::domain::ports::Plans> = Arc::new(EntitlementPlans(
-        ai_billing::composition::pg_entitlement_source(db.clone()),
-    ));
+    let plans: Arc<dyn suggestion_generation::domain::ports::Plans> = Arc::new(AllowAllPlans);
     let suggestions = Arc::new(
         RoutineSuggestionService::new(
             Arc::clone(&service),
@@ -1005,12 +982,7 @@ where
             },
         )
         .with_work_model(Arc::new(routine_suggestions::RouterWorkModel {
-            recorder: ai_billing::composition::pg_settling_recorder(
-                db.clone(),
-                config.enable_ai_usage_enforcement,
-                config.ai_pricing(),
-                config.settlement_route()?,
-            ),
+            recorder: ai_usage::pg_recorder(db.clone()),
         })),
     );
     let feed_repo = Arc::new(PgSuggestionRepo::new(db.clone()));

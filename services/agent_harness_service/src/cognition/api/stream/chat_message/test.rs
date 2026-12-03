@@ -109,10 +109,7 @@ async fn disabled_admission_allows_authorized_request_to_reach_chat_creation(poo
     let ctx = test_api_context(pool.clone()).await;
     let model_access = test_model_access(&ctx).await;
     let mut state = (*ctx).clone();
-    state.ai_admission = Arc::new(ai_billing::BillingAdmissionService::new(
-        ctx.ai_billing.clone(),
-        ai_usage::AiUsageEnforcement::default(),
-    ));
+    state.ai_admission = Arc::new(ai_billing::DisabledAiAdmissionService);
     // Closed billing storage must not block disabled admission. Execution then
     // stops at chat creation without starting real AI work.
     pool.close().await;

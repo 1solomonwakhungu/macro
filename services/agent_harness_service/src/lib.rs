@@ -393,23 +393,11 @@ pub async fn run() -> anyhow::Result<()> {
             macro_queues::NotificationIngressQueue::new().to_string(),
         ),
     });
-    let admission = ai_billing::composition::pg_admission_service(
-        pool.clone(),
-        config.enable_ai_usage_enforcement,
-        config.ai_pricing(),
-    );
+    let admission: Arc<dyn ai_billing::AiAdmissionService> =
+        Arc::new(ai_billing::DisabledAiAdmissionService);
     // One recorder for everything this process meters: in-memory agent
     // turns, session naming, trigger inference, and repository selection.
-    // Counted usage asks the authentication service (which owns Stripe) to
-    // settle the payer, the same way document cognition does, so credits are
-    // consumed and a reload follows an agent turn rather than the next
-    // Billing page view.
-    let recorder = ai_billing::composition::pg_settling_recorder(
-        pool.clone(),
-        config.enable_ai_usage_enforcement,
-        config.ai_pricing(),
-        config.settlement_route()?,
-    );
+    let recorder = ai_usage::pg_recorder(pool.clone());
     let input_service = Arc::new(universal_input::domain::UniversalInputService::new(
         config
             .typesafe_api_key
@@ -666,8 +654,6 @@ pub async fn run() -> anyhow::Result<()> {
         pool.clone(),
         event_broker_tracker.clone(),
         import_jobs.clone(),
-        config.enable_ai_usage_enforcement,
-        config.ai_pricing(),
         recorder.clone(),
         Some(&connectors),
         // Lets agent sessions' `SendEmail` name a verified send-as alias in `from`.
@@ -1143,9 +1129,7 @@ pub async fn run() -> anyhow::Result<()> {
             agent_api_keys::outbound::KmsAgentKeyCipher::new(AwsKmsCiphertexts::decrypting(
                 aws_sdk_kms::Client::new(&aws_config),
             )),
-            agent_api_keys::outbound::EntitlementKeyPlans::new(
-                ai_billing::composition::pg_entitlement_source(pool.clone()),
-            ),
+            agent_api_keys::outbound::AllowAllKeyPlans,
         )),
         admission.clone(),
     );

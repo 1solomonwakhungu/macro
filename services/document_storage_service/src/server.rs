@@ -948,9 +948,7 @@ async fn run_server() -> anyhow::Result<()> {
         recording_storage,
         config.livekit_server_url.as_ref(),
     )
-    .with_summarizer(AiCallSummarizer::new(
-        ai_usage::pg_recorder_with_enforcement(db.clone(), config.enable_ai_usage_enforcement),
-    ));
+    .with_summarizer(AiCallSummarizer::new(ai_usage::pg_recorder(db.clone())));
     if let Some(secret) = internal_call_secret {
         call_service_builder = call_service_builder.with_internal_call_secret(secret);
     }
@@ -1545,7 +1543,7 @@ async fn run_server() -> anyhow::Result<()> {
         dictation::domain::DictationServiceImpl::new(
             dictation::outbound::WhisperTranscriber::new(&config.openai_api_key)?,
             dictation::outbound::SymphoniaRecordingInspector,
-            ai_usage::pg_recorder_with_enforcement(db.clone(), config.enable_ai_usage_enforcement),
+            ai_usage::pg_recorder(db.clone()),
         ),
         RateLimitServiceImpl {
             repo: RedisRateLimitAdapter {
@@ -1558,9 +1556,7 @@ async fn run_server() -> anyhow::Result<()> {
         TextEmbedding3Small::new(openai_api_key),
         PgTaskVectorDb::new(db.clone()),
         CohereReranker::new(cohere_api_key),
-        Arc::new(AgentDuplicateJudge::new(
-            ai_usage::pg_recorder_with_enforcement(db.clone(), config.enable_ai_usage_enforcement),
-        )),
+        Arc::new(AgentDuplicateJudge::new(ai_usage::pg_recorder(db.clone()))),
         Arc::new(ConnectionGatewayTaskDedupNotifier::new(
             conn_gateway_client.clone(),
         )),
@@ -1809,9 +1805,7 @@ async fn run_server() -> anyhow::Result<()> {
         db.clone(),
         event_broker_tracker.clone(),
         import_jobs.clone(),
-        config.enable_ai_usage_enforcement,
-        config.ai_pricing(),
-        ai_usage::pg_recorder_with_enforcement(db.clone(), config.enable_ai_usage_enforcement),
+        ai_usage::pg_recorder(db.clone()),
         connectors.as_ref(),
         email::outbound::GmailSenderProvider::new(
             gmail_client::GmailClient::without_watch(),
@@ -1857,8 +1851,7 @@ async fn run_server() -> anyhow::Result<()> {
             AiEditingWorkerUrl::new()?.to_string(),
         ),
     );
-    let document_ai_usage =
-        ai_usage::pg_recorder_with_enforcement(db.clone(), config.enable_ai_usage_enforcement);
+    let document_ai_usage = ai_usage::pg_recorder(db.clone());
     // Document and canvas AI edits over HTTP share the channel agent's admission.
     let document_ai_editing = Arc::new(documents_hex::domain::ai_editing::AiEditingService::new(
         editing_worker.clone(),
@@ -1921,10 +1914,7 @@ async fn run_server() -> anyhow::Result<()> {
                 message_service.clone(),
                 conversation_access,
                 Arc::new(channel_bots::outbound::FastModelTriggerClassifier::new(
-                    ai_usage::pg_recorder_with_enforcement(
-                        db.clone(),
-                        config.enable_ai_usage_enforcement,
-                    ),
+                    ai_usage::pg_recorder(db.clone()),
                 )),
             )
             .with_admission(admission.clone()),
