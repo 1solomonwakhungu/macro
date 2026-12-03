@@ -15,7 +15,7 @@ pub enum AgentSignInExpiryStage {
 
 /// The account a team's Macro computer signed an agent in to is about to
 /// stop working, or has. Sent to whoever signed it in and to the team's
-/// admins and owner, who can sign it in again from Settings → Machines.
+/// admins and owner, who can sign it in again from Settings → Providers.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentSignInExpiryMetadata {
@@ -53,10 +53,10 @@ impl NotificationTitle for AgentSignInExpiryMetadata {
     fn format_body(&self, _sender_id: Option<MacroUserIdStr<'_>>) -> Result<String, Report> {
         Ok(match self.stage {
             AgentSignInExpiryStage::ExpiresSoon | AgentSignInExpiryStage::ExpiresToday => {
-                "Sign in again in Settings → Machines to keep the team's agents running on it."
+                "Sign in again in Settings → Providers to keep the team's agents running on it."
             }
             AgentSignInExpiryStage::Expired => {
-                "The team's agents can't use it until someone signs in again in Settings → Machines."
+                "The team's agents can't use it until someone signs in again in Settings → Providers."
             }
         }
         .to_owned())

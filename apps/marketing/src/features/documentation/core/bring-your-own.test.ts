@@ -19,7 +19,7 @@ it('gives the current macrod setup steps', () => {
     '**Quickstart**',
     '**Claude Code in herdr**',
     '**Create and pair**',
-    '**Settings → Machines → New machine**',
+    '**Settings → Providers → New machine**',
     '**Look up**',
     '**Approve**',
     '**Settings → Agents → Add agent**',

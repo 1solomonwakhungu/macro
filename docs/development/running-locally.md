@@ -293,9 +293,10 @@ A stack whose environment names no real Gemini key
 environment the stack is started from) starts
 the model emulator (`crates/model_emulator`) as the `model_emulator` service,
 and `OVERRIDE_GOOGLE_GENERATIVE_AI_API_URL` points the agent harness's Gemini
-client at it (`xtask_local`'s `model_emulator.rs`). A new local user is on
-the free plan, whose model is Gemini 4 Hydrogen, so the assistant's turns are answered by the
-emulator, not by a model provider. Image generation does not go through it.
+client at it (`xtask_local`'s `model_emulator.rs`). All models are unlocked
+without plan tiers; turns sent to Gemini (`Gemini 4 Hydrogen`) are answered by
+the emulator rather than an external model provider. Image generation does not
+go through it.
 
 - Every message is answered `OK.` until a script says otherwise. Add one with
   `PUT /_emulator/scripts/{name}` (the model's turns: text, tool calls, or
@@ -304,8 +305,10 @@ emulator, not by a model provider. Image generation does not go through it.
   the default instance and the window's port on a named one
   (`docker compose port model_emulator 8080`). `GET /_emulator/requests`
   lists what the assistant sent. See the crate's `AGENTS.md`.
-- Models of the other providers (a paid plan's choices) are not emulated: the
-  stack's placeholder keys make those calls fail.
+- Models on the other built-in providers (Anthropic, OpenAI, Fireworks,
+  Cerebras) are not emulated: without real server keys they fail with the
+  stack's placeholder keys unless you route through a custom provider instance
+  configured in **Settings → Providers**.
 
 With a real Gemini key in the environment the emulator does not start.
 

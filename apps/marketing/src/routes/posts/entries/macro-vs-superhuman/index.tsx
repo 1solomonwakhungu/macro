@@ -35,7 +35,8 @@ const comparisonRows: ComparisonRow[] = [
   },
   {
     feature: 'No-cost access',
-    macro: 'Free Guest access to a workspace, with limits on storage and AI',
+    macro:
+      'Full workspace and unified inbox unlocked free, with no storage or AI caps',
     them: "Covers Grammarly, Docs, and Go — Mail isn't included until Business",
   },
   {
@@ -155,8 +156,8 @@ export default function MacroVsSuperhumanPost() {
           Macro has a <strong>unified inbox</strong> so you can triage all your
           accounts at once using familiar <code>j</code>, <code>k</code> and{' '}
           <code>e</code> shortcuts. You can also view accounts individually if
-          you want. Connect 2 emails as a Guest or unlimited emails with a paid
-          plan.
+          you want, and connect unlimited email accounts with no paid plan
+          required.
         </p>
         <PostProductGraphic kind="email-accounts" />
         <p class="mvn-figcaption">

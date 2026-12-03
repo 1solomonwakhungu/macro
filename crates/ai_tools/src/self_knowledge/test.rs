@@ -12,7 +12,7 @@ fn macrod_section_gives_the_current_setup_steps() {
         "Claude Code in herdr",
         "Codex in herdr",
         "**Create and pair**",
-        "**Settings → Machines → New machine**",
+        "**Settings → Providers → New machine**",
         "**Look up**",
         "**Approve**",
         "**Settings → Agents**",

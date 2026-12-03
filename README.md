@@ -257,9 +257,9 @@ This repository runs completely unbilled with no paywalls, Stripe billing, or ma
 
 Configure providers and local machines from **Settings → Providers** (`/app/settings/providers`, alias `/app/settings/runtimes`) or via the `macrod` CLI:
 
-- **Built-in local CLI/ACP harnesses:** **Claude Code**, **Antigravity CLI (`agy acp`)**, **Codex**, **OpenCode**, **Hermes**, **Pi**, and **Cursor**.
+- **Built-in local CLI/ACP harnesses & Cursor:** **Claude Code**, **Antigravity CLI (`agy acp`)**, **Codex**, **OpenCode**, **Hermes**, **Pi**, and **Cursor** (Cursor connects directly via its own Cursor API key).
 - **ACP Registry discovery and one-click install:** browse and install agents from the official ACP Registry directly in **Settings → Providers** (on desktop) or from the terminal with `macrod registry list` and `macrod registry install <agent-id>`.
-- **Custom Provider URL + API Key instances:** save named provider endpoints with custom base URLs, encrypted API keys, wire protocols (`anthropic`, `openai-compatible`, `openai-responses`, `google`), model discovery (`/models`), and custom environment variables. Custom instances default to **Claude Code** and can switch to any built-in harness, ACP Registry agent, or custom ACP command.
+- **Custom Provider URL + API Key instances:** save named provider endpoints with custom base URLs, encrypted API keys, wire protocols (`anthropic`, `openai-compatible`, `openai-responses`, `google`), model discovery (`/models`), and custom environment variables. Custom instances default to **Claude Code** and can switch across the 6 custom-endpoint built-in CLI harnesses (**Claude Code**, **Antigravity CLI**, **Codex**, **OpenCode**, **Hermes**, **Pi**), an **ACP Registry** agent, or a **custom ACP command** (while **Cursor** uses its own direct API-key flow).
 - **Unified routing across coding agents and Workspace AI:** custom provider models (`<slug>/<model-id>`) and the optional **Default for Workspace AI** setting power both coding-agent sessions and built-in Workspace AI (`@Macro` chat, inline AI edits, database AI, and in-memory agent sessions).
 
 ## Local environment configuration

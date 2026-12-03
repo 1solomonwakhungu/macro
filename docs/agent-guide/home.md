@@ -10,7 +10,7 @@ done settles. The touch list shows no Undo for a done. On touch, Signal is a pur
 touched-by-me recents are not merged in; that merge is desktop Home's Signal
 only, so sent mail and AI chats without notifications appear only on desktop.
 Access requests, grants and removals on a paired machine appear as rows about
-that machine; opening one goes to Settings → Machines with the machine pointed out.
+that machine; opening one goes to Settings → Providers with the machine pointed out.
 Signal, including its empty state, starts with the Home tutorial entry (from `features/video-tutorials`) once that video is in its catalog: a `TutorialSidebarItem` in the desktop rail; touch devices show none. It sits outside the virtualized rows, so list keyboard focus skips it.
 
 At 720px or narrower on touch, Notifications fills the pane with floating

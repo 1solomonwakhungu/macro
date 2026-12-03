@@ -383,7 +383,7 @@ export function getNotificationContent(
           .with('expires_today', () => 'expires today')
           .with('expired', () => 'expired')
           .exhaustive();
-        return `Its ${agent} sign-in ${when}. Sign in again in Settings → Machines.`;
+        return `Its ${agent} sign-in ${when}. Sign in again in Settings → Providers.`;
       })
       .with({ tag: 'ping' }, (m) => m.content.body)
       .with({ tag: 'runtime_access_removed' }, (m) =>

@@ -140,7 +140,7 @@ describe('buildAgentRoster', () => {
     expect(agent?.offline).toBe(false);
     expect(agent?.connectLabel).toBeUndefined();
     expect(agent?.unavailableReason).toBe(
-      'Turn its computer on in Settings → Machines'
+      'Turn its computer on in Settings → Providers'
     );
     expect(
       agentPickerGroups(roster).map((group) => [

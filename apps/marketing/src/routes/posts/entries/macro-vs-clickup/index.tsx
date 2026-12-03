@@ -31,7 +31,7 @@ const comparisonRows: ComparisonRow[] = [
   },
   {
     feature: 'No-cost access',
-    macro: 'Free Guest access to a workspace, with storage and AI limits',
+    macro: 'Full workspace and AI unlocked free, with no storage or tier caps',
     them: 'Free with storage capped at 60MB and limited AI',
   },
   {
