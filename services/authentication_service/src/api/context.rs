@@ -96,32 +96,6 @@ pub(crate) type ChannelServiceType = ChannelServiceImpl<
     PgChannelReferenceSharePermissions<EntityAccessServiceType>,
 >;
 
-/// The AI billing service: plan allowances, prepaid credits, and overage,
-/// resolved through roles + teams and collected through Stripe.
-pub(crate) type AiBillingServiceType = ai_billing::domain::BillingServiceImpl<
-    ai_billing::outbound::RolesTeamsEntitlementSource<
-        UserRolesAndPermissionsServiceImpl<MacroDB>,
-        teams::outbound::team_repo::TeamRepositoryImpl,
-    >,
-    ai_billing::outbound::PgUsageReader,
-    ai_billing::outbound::PgBillingRepo,
-    ai_billing::outbound::StripePaymentGateway,
->;
-
-pub(crate) type StripePlanGatewayType = crate::outbound::subscription_plan::StripePlanGateway<
-    teams::outbound::customer_repo::CustomerRepositoryImpl,
-    teams::outbound::team_repo::TeamRepositoryImpl,
->;
-
-pub(crate) type SubscriptionStatusServiceType =
-    crate::service::subscription_status::SubscriptionStatusService<
-        ai_billing::outbound::RolesTeamsEntitlementSource<
-            UserRolesAndPermissionsServiceImpl<MacroDB>,
-            teams::outbound::team_repo::TeamRepositoryImpl,
-        >,
-        StripePlanGatewayType,
-    >;
-
 pub(crate) type DomainNoticeServiceType = teams::domain::domain_notice::DomainNoticeServiceImpl<
     teams::outbound::colleague_directory::ContactsColleagueDirectory<
         contacts::domain::list_reads::FlaggedContactReads<
@@ -141,7 +115,6 @@ pub(crate) type DomainNoticeServiceType = teams::domain::domain_notice::DomainNo
 
 pub(crate) type TeamsServiceType = teams::domain::team_service::TeamServiceImpl<
     teams::outbound::team_repo::TeamRepositoryImpl,
-    teams::outbound::customer_repo::CustomerRepositoryImpl,
     ChannelServiceType,
     UserRolesAndPermissionsServiceImpl<MacroDB>,
     NotificationIngressType,
@@ -150,7 +123,6 @@ pub(crate) type TeamsServiceType = teams::domain::team_service::TeamServiceImpl<
     teams::outbound::team_analytics::AnalyticsClientTeamAnalytics,
     teams::outbound::contacts_enqueuer::ContactsIngressEnqueuer<GatedContactsIngress>,
     AuthenticationEventBroker,
-    AiBillingServiceType,
     crate::outbound::team_owned_entity_cleanup::TeamOwnedEntityCleanupAdapter<
         bots::outbound::pg_bots_repo::PgBotsRepo,
         entity_registry::EntityRegistryServiceImpl<entity_registry::PgEntityRegistryRepository>,
@@ -159,14 +131,7 @@ pub(crate) type TeamsServiceType = teams::domain::team_service::TeamServiceImpl<
 
 pub(crate) type RateLimiter = RateLimitServiceImpl<RedisRateLimitAdapter<redis::Client>>;
 
-pub(crate) type InviteRewardsType = crate::outbound::invite_rewards::BillingInviteRewards<
-    ai_billing::outbound::RolesTeamsEntitlementSource<
-        UserRolesAndPermissionsServiceImpl<MacroDB>,
-        teams::outbound::team_repo::TeamRepositoryImpl,
-    >,
-    ai_billing::outbound::PgCreditGrantRepo,
-    ai_billing::outbound::PgCreditGrantRepo,
->;
+pub(crate) type InviteRewardsType = crate::outbound::invite_rewards::NoOpInviteRewards;
 
 pub(crate) type ReferralServiceType =
     ReferralServiceImpl<PgReferralRepo, InviteRewardsType, Arc<SqsNotificationIngress<SqsQueue>>>;
@@ -189,29 +154,11 @@ pub(crate) type GithubLinkServiceType = GithubLinkServiceImpl<
 
 pub(crate) type EntityAccessServiceType = EntityAccessServiceImpl<PgAccessRepository>;
 
-/// Gives paying teams Macro computers and manages them.
+/// Gives teams Macro computers and manages them.
 pub(crate) type ComputerServiceType = hosted_runtimes::domain::service::ComputerService<
     hosted_runtimes::outbound::pg::PgComputerRepo,
-    crate::outbound::paid_plan::TeamPaidPlan<TeamsServiceType>,
     hosted_runtimes::domain::service::SystemClock,
     hosted_runtimes::outbound::pg::PgComputerRepo,
->;
-
-/// The authentication service's Stripe inbox consumers.
-pub(crate) type StripeConsumersType = crate::outbound::stripe_consumers::StripeConsumers<
-    UserRolesAndPermissionsServiceImpl<MacroDB>,
-    TeamsServiceType,
-    AiBillingServiceType,
-    GtmInviteServiceType,
-    stripe_inbox::outbound::pg::PgInbox,
-    stripe_inbox::outbound::stripe_api::StripeApiReader,
->;
-
-/// The Stripe event inbox the webhook stores into.
-pub(crate) type StripeInboxType = stripe_inbox::domain::service::InboxService<
-    stripe_inbox::outbound::pg::PgInbox,
-    stripe_inbox::outbound::stripe_api::StripeApiReader,
-    StripeConsumersType,
 >;
 
 /// Agent teammates on the team's Macro computers.
@@ -226,7 +173,6 @@ pub(crate) type TeamAgentsServiceType = team_agents::domain::service::TeamAgentS
     team_agents::outbound::agent_git_repos::AgentGitRepos,
     team_agents::outbound::hosted_runtimes_computers::HostedRuntimesComputers<
         hosted_runtimes::outbound::pg::PgComputerRepo,
-        crate::outbound::paid_plan::TeamPaidPlan<TeamsServiceType>,
         hosted_runtimes::domain::service::SystemClock,
         hosted_runtimes::outbound::pg::PgComputerRepo,
         hosted_runtimes::outbound::pg::PgComputerRepo,
@@ -246,7 +192,7 @@ pub(crate) type TeamAgentOversightType = team_agents::domain::oversight::AgentOv
     team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo,
     feature_flags::outbound::posthog::PostHogFeatureFlags,
     crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes,
-    crate::outbound::agent_model_costs::BillingAgentModelCosts<ai_billing::outbound::PgUsageReader>,
+    crate::outbound::agent_model_costs::PgAgentModelCosts,
 >;
 
 pub(crate) type FavoritesServiceType = favorites::domain::service::FavoritesServiceImpl<
@@ -258,12 +204,7 @@ pub(crate) type AuthorizationService = MacroAuthorizationServiceImpl<MacroAuthJw
 pub(crate) type AgentApiKeysType = agent_api_keys::domain::AgentKeyService<
     agent_api_keys::outbound::PgAgentKeyRepo,
     agent_api_keys::outbound::KmsAgentKeyCipher<cursor_api_key::cipher::AwsKmsCiphertexts>,
-    agent_api_keys::outbound::EntitlementKeyPlans<
-        ai_billing::outbound::RolesTeamsEntitlementSource<
-            UserRolesAndPermissionsServiceImpl<MacroDB>,
-            teams::outbound::team_repo::TeamRepositoryImpl,
-        >,
-    >,
+    agent_api_keys::outbound::AllowAllKeyPlans,
 >;
 
 pub(crate) type BotsServiceType = bots::domain::service::BotServiceImpl<
@@ -292,15 +233,6 @@ pub(crate) struct ApiContext {
     /// Owner-bound Codex OAuth lifecycle and cloud target settings.
     pub codex_connection: Option<Arc<dyn codex_connection::domain::ConnectionService>>,
     pub macro_cache_client: Arc<MacroCache>,
-    pub stripe_client: Arc<stripe::Client>,
-    pub subscription_status: Arc<SubscriptionStatusServiceType>,
-    pub subscription_plan:
-        Arc<crate::service::subscription_plan::PlanService<StripePlanGatewayType>>,
-    pub subscription_checkout: Arc<
-        crate::service::subscription_checkout::CheckoutService<
-            crate::outbound::subscription_checkout::StripeCheckoutGateway<GtmInviteServiceType>,
-        >,
-    >,
     pub document_storage_service_client:
         Arc<document_storage_service_client::DocumentStorageServiceClient>,
     pub static_file_service_client: Arc<static_file_service_client::StaticFileServiceClient>,
@@ -323,7 +255,6 @@ pub(crate) struct ApiContext {
     pub authorization_state: MacroAuthorizationState<AuthorizationService>,
     pub token_context: MacroApiTokenContext,
     pub internal_api_key: InternalApiKey,
-    pub stripe_webhook_secret: LocalOrRemoteSecret<StripeWebhookSecretKey>,
     pub user_roles_and_permissions_service: Arc<UserRolesAndPermissionsServiceImpl<MacroDB>>, // Note: since FromRef doesn't support generics we have to specify the concrete types here
     pub teams_service: Arc<TeamsServiceType>,
     pub domain_notice_service: Arc<DomainNoticeServiceType>,
@@ -341,30 +272,18 @@ pub(crate) struct ApiContext {
     pub rate_limit_service: RateLimiter,
     /// Publishes user profile events such as `user.picture_changed`.
     pub event_broker: AuthenticationEventBroker,
-    /// The stripe price ids for each paid plan's seat
-    pub stripe_prices: crate::api::user::stripe::StripePrices,
-    /// Gives paying teams Macro computers and manages them.
+    /// Gives teams Macro computers and manages them.
     pub computer_service: Arc<ComputerServiceType>,
-    /// Stores verified Stripe events for the inbox's consumers to apply.
-    pub stripe_inbox: Arc<StripeInboxType>,
     /// Invites and removes agent teammates, and issues their enrollments.
     pub team_agents_service: Arc<TeamAgentsServiceType>,
     /// Team admins' read-only view of an agent teammate's mail and costs.
     pub team_agent_oversight: Arc<TeamAgentOversightType>,
-    /// AI allowances, credits, and overage
-    pub ai_billing_service: Arc<AiBillingServiceType>,
-    pub ai_payment_gateway: Arc<ai_billing::outbound::StripePaymentGateway>,
     /// Whether Gmail link consent requests the Google Calendar scope.
     pub calendar_scope_enabled: bool,
     /// Google's OAuth authorization endpoint, where a Gmail link sends the browser.
     pub google_authorization_url: url::Url,
     /// Signs and verifies the `state` on account-link OAuth round trips.
     pub account_link_state_key: AccountLinkStateKey,
-}
-
-env_var! {
-    #[derive(Clone)]
-    pub struct StripeWebhookSecretKey;
 }
 
 env_var! {

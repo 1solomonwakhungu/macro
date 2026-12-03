@@ -74,8 +74,8 @@ use static_file_service_client::StaticFileServiceClient;
 use teams::{
     domain::team_service::TeamServiceImpl,
     outbound::{
-        contacts_enqueuer::ContactsIngressEnqueuer, customer_repo::CustomerRepositoryImpl,
-        team_analytics::AnalyticsClientTeamAnalytics, team_repo::TeamRepositoryImpl,
+        contacts_enqueuer::ContactsIngressEnqueuer, team_analytics::AnalyticsClientTeamAnalytics,
+        team_repo::TeamRepositoryImpl,
     },
 };
 
@@ -99,7 +99,7 @@ use crate::{
         self,
         context::{
             ApiContext, AuthorizationService, MacroApiTokenContext, MacroApiTokenExpirySeconds,
-            MacroApiTokenIssuer, MacroApiTokenPrivateSecretKey, StripeWebhookSecretKey,
+            MacroApiTokenIssuer, MacroApiTokenPrivateSecretKey,
         },
     },
     config::{Config, Environment},
@@ -120,8 +120,6 @@ pub fn run() -> impl Future<Output = anyhow::Result<()>> {
 }
 
 async fn run_server() -> anyhow::Result<()> {
-    let env = Environment::new_or_prod();
-
     // One SDK config is sufficient for every AWS client in this process.
     let aws_config = macro_aws_config::get_macro_aws_config().await;
     let secretsmanager_client = secretsmanager_client::SecretsManager::new(
@@ -164,10 +162,6 @@ async fn run_server() -> anyhow::Result<()> {
 
     let internal_api_key = config.internal_api_key.clone();
 
-    let stripe_webhook_secret = secretsmanager_client
-        .get_maybe_secret_value(env, StripeWebhookSecretKey::new()?)
-        .await?;
-
     tracing::trace!("initialized config");
 
     let (min_connections, max_connections): (u32, u32) = match config.environment {
@@ -207,15 +201,6 @@ async fn run_server() -> anyhow::Result<()> {
         Environment::Local => config.fusionauth_client_secret_key.to_string().clone(),
         _ => secretsmanager_client
             .get_secret_value(&config.fusionauth_client_secret_key)
-            .await
-            .context("unable to get secret")?
-            .to_string(),
-    };
-
-    let stripe_client_secret = match config.environment {
-        Environment::Local => config.stripe_secret_key.to_string().clone(),
-        _ => secretsmanager_client
-            .get_secret_value(&config.stripe_secret_key)
             .await
             .context("unable to get secret")?
             .to_string(),
@@ -309,9 +294,6 @@ async fn run_server() -> anyhow::Result<()> {
         macro_cache_client::MacroCache::new(config.redis_uri.to_string().as_str());
 
     tracing::trace!("initialized redis client");
-
-    let stripe_client = stripe::Client::new(stripe_client_secret);
-    tracing::trace!("initialized stripe client");
 
     // `from_env` routes to local SMTP (Mailpit) when SMTP_HOST is set, else SES.
     let ses_client = ses_client::Ses::from_env(
@@ -422,36 +404,7 @@ async fn run_server() -> anyhow::Result<()> {
     let user_roles_and_permissions_service =
         UserRolesAndPermissionsServiceImpl::new(user_roles_and_permissions_macro_db);
 
-    let stripe_prices = api::StripePrices {
-        premium: config.stripe_price_id.to_string(),
-        max: config.stripe_max_price_id.value().map(str::to_owned),
-        max_monthly: config
-            .stripe_max_monthly_price_id
-            .value()
-            .map(str::to_owned),
-        max_yearly: config.stripe_max_yearly_price_id.value().map(str::to_owned),
-        business_monthly: config
-            .stripe_business_monthly_price_id
-            .value()
-            .map(str::to_owned),
-        business_yearly: config
-            .stripe_business_yearly_price_id
-            .value()
-            .map(str::to_owned),
-    };
-    let seat_prices = stripe_prices.seat_prices()?;
-    for plan in [
-        teams::domain::model::SeatPlan::Business,
-        teams::domain::model::SeatPlan::Max,
-    ] {
-        if !seat_prices.is_sold(plan) {
-            tracing::warn!(%plan, "no Stripe price is set for this plan; it cannot be sold");
-        }
-    }
-
     let teams_repo_impl = TeamRepositoryImpl::new(db.clone());
-    let customer_repo_impl =
-        CustomerRepositoryImpl::new(stripe_client.clone(), seat_prices.clone(), db.clone());
     let favorites_service = favorites::domain::service::FavoritesServiceImpl::new(
         favorites::outbound::pg_favorites_repo::PgFavoritesRepo::new(db.clone()),
     );
@@ -573,21 +526,10 @@ async fn run_server() -> anyhow::Result<()> {
         db.clone(),
     )));
 
-    // Invites that turn into teammates and referrals that sign up earn the
-    // inviter AI credit (or more free allowance).
-    let invite_rewards = crate::outbound::invite_rewards::BillingInviteRewards::new(
-        ai_billing::domain::InviteRewardService::new(
-            ai_billing::outbound::RolesTeamsEntitlementSource::new(
-                user_roles_and_permissions_service.clone(),
-                teams_repo_impl.clone(),
-            ),
-            ai_billing::outbound::PgCreditGrantRepo::new(db.clone()),
-            ai_billing::outbound::PgCreditGrantRepo::new(db.clone()),
-        ),
-    );
+    let invite_rewards = crate::outbound::invite_rewards::NoOpInviteRewards;
     let referral_service = ReferralServiceImpl {
         repo: PgReferralRepo::new(db.clone()),
-        rewarder: invite_rewards.clone(),
+        rewarder: invite_rewards,
         notification_ingress: notification_ingress_service.clone(),
     };
     let gtm_invite_service = GtmInviteServiceImpl {
@@ -618,85 +560,7 @@ async fn run_server() -> anyhow::Result<()> {
         None
     };
 
-    let plan_customer =
-        CustomerRepositoryImpl::new(stripe_client.clone(), seat_prices.clone(), db.clone());
-    let stripe_client = Arc::new(stripe_client);
-    let plan_gateway = crate::outbound::subscription_plan::StripePlanGateway::new(
-        db.clone(),
-        stripe_client.clone(),
-        seat_prices.clone(),
-        plan_customer,
-        crate::outbound::subscription_billing::StripeBillingReader::new(
-            teams_repo_impl.clone(),
-            seat_prices.clone(),
-        ),
-    );
-    let subscription_plan = Arc::new(crate::service::subscription_plan::PlanService::new(
-        plan_gateway.clone(),
-    ));
-    let subscription_status = Arc::new(
-        crate::service::subscription_status::SubscriptionStatusService::new(
-            ai_billing::outbound::RolesTeamsEntitlementSource::new(
-                user_roles_and_permissions_service.clone(),
-                teams_repo_impl.clone(),
-            ),
-            plan_gateway,
-            feature_flags
-                .clone()
-                .map(hosted_runtimes::domain::rollout::ComputerRollout::new)
-                .unwrap_or_default()
-                .with_allowlist(config.computer_rollout_allowlist()?),
-        ),
-    );
     let gtm_invite_service = Arc::new(gtm_invite_service);
-    let subscription_checkout =
-        Arc::new(crate::service::subscription_checkout::CheckoutService::new(
-            crate::outbound::subscription_checkout::StripeCheckoutGateway::new(
-                db.clone(),
-                stripe_client.clone(),
-                gtm_invite_service.clone(),
-                seat_prices.clone(),
-            ),
-        ));
-    let ai_payment_gateway = ai_billing::outbound::StripePaymentGateway::new(stripe_client.clone());
-    let ai_pricing = config.ai_pricing();
-    let ai_billing_service = Arc::new(
-        ai_billing::domain::BillingServiceImpl::new(
-            ai_billing::outbound::RolesTeamsEntitlementSource::new(
-                user_roles_and_permissions_service.clone(),
-                teams_repo_impl.clone(),
-            ),
-            ai_billing::outbound::PgUsageReader::new(db.clone()),
-            ai_billing::outbound::PgBillingRepo::new(db.clone(), ai_pricing),
-            ai_payment_gateway.clone(),
-            ai_pricing,
-        )
-        .with_enforcement(config.enable_ai_usage_enforcement)
-        .with_billing(config.enable_ai_usage_billing),
-    );
-    // The floor under every settlement request: on a schedule, settle
-    // everyone who recorded counted usage recently, whose period just closed,
-    // or who holds a reload that was never collected. Settlement is
-    // idempotent and serialized per payer in the database, so replicas may
-    // sweep concurrently. Not started while billing is off: every settlement
-    // would return before reading anything.
-    let settlement_sweep = config.enable_ai_usage_billing.is_enabled().then(|| {
-        tokio::spawn(ai_billing::inbound::run_settlement_sweep(
-            ai_billing::domain::SettlementSweep::new(
-                ai_billing_service.clone(),
-                ai_billing::outbound::PgSettlementCandidates::new(db.clone()),
-                ai_billing::outbound::RolesTeamsEntitlementSource::new(
-                    user_roles_and_permissions_service.clone(),
-                    teams_repo_impl.clone(),
-                ),
-            ),
-            ai_billing::inbound::SETTLEMENT_SWEEP_INITIAL_DELAY,
-            ai_billing::inbound::SETTLEMENT_SWEEP_INTERVAL,
-        ))
-    });
-    if settlement_sweep.is_none() {
-        tracing::info!("ai billing settlement sweep not started: ENABLE_AI_USAGE_BILLING is off");
-    }
     let document_storage_service_client = Arc::new(document_storage_service_client);
     // The harness and scheduled-action services validate the fleet-wide
     // internal key, not this service's own inbound key.
@@ -742,8 +606,7 @@ async fn run_server() -> anyhow::Result<()> {
             None => Arc::new(teams::domain::crm_member_access::DisabledCrmAccessRollout),
         };
     let teams_service_impl = TeamServiceImpl::new_with_analytics(
-        teams_repo_impl.clone(),
-        customer_repo_impl,
+        teams_repo_impl,
         channel_service.clone(),
         user_roles_and_permissions_service.clone(),
         notification_ingress_service.clone(),
@@ -753,7 +616,6 @@ async fn run_server() -> anyhow::Result<()> {
     )
     .with_contacts_enqueuer(contacts_enqueuer)
     .with_event_broker(macro_event_broker.clone())
-    .with_open_seat_release((*ai_billing_service).clone())
     .with_owned_entity_cleanup(team_owned_entity_cleanup)
     .with_crm_access_rollout(crm_access_rollout)
     .with_invite_rewarder(Arc::new(invite_rewards));
@@ -767,7 +629,6 @@ async fn run_server() -> anyhow::Result<()> {
     let computer_service = Arc::new(
         hosted_runtimes::domain::service::ComputerService::new(
             computer_repo.clone(),
-            crate::outbound::paid_plan::TeamPaidPlan::new((*teams_service).clone()),
             hosted_runtimes::domain::service::SystemClock,
             computer_repo,
         )
@@ -811,9 +672,7 @@ async fn run_server() -> anyhow::Result<()> {
         team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
         feature_flags.clone(),
         agent_mailboxes.clone(),
-        crate::outbound::agent_model_costs::BillingAgentModelCosts(
-            ai_billing::outbound::PgUsageReader::new(db.clone()),
-        ),
+        crate::outbound::agent_model_costs::PgAgentModelCosts(db.clone()),
     ));
     let domain_notice_service =
         Arc::new(teams::domain::domain_notice::DomainNoticeServiceImpl::new(
@@ -882,65 +741,6 @@ async fn run_server() -> anyhow::Result<()> {
         tracing::info!("computers agents worker off (COMPUTERS_AGENT_EFFECTS unset)");
     }
     computer_workers.close();
-    // The Stripe event inbox: the webhook stores events; every replica's
-    // worker applies due cursors (leased, so replicas never collide), and
-    // one replica a day runs the detect-only audit.
-    let stripe_inbox_repo = stripe_inbox::outbound::pg::PgInbox::new(db.clone());
-    let stripe_inbox_reader = Arc::new(stripe_inbox::outbound::stripe_api::StripeApiReader::new(
-        stripe_client.clone(),
-        STRIPE_INBOX_READS_PER_SECOND,
-    ));
-    let stripe_consumers = Arc::new(crate::outbound::stripe_consumers::StripeConsumers {
-        prices: seat_prices.clone(),
-        identity: crate::outbound::stripe_identity::PgStripeIdentity::new(db.clone()),
-        customers: stripe_inbox::domain::customers::StripeCustomers::new(
-            stripe_inbox_repo.clone(),
-            stripe_inbox_reader.clone(),
-        ),
-        roles: Arc::new(user_roles_and_permissions_service.clone()),
-        teams: teams_service.clone(),
-        billing: ai_billing_service.clone(),
-        gtm: gtm_invite_service.clone(),
-        analytics: analytics_client.clone(),
-        stripe: stripe_client.clone(),
-    });
-    let stripe_inbox = Arc::new(stripe_inbox::domain::service::InboxService::new(
-        stripe_inbox_repo.clone(),
-        stripe_inbox_reader,
-        stripe_consumers,
-        matches!(config.environment, Environment::Production),
-    ));
-    let stripe_audit = Arc::new(stripe_inbox::domain::audit::AuditService::new(
-        stripe_inbox_repo,
-        Arc::new(stripe_inbox::outbound::stripe_api::StripeApiReader::new(
-            stripe_client.clone(),
-            STRIPE_AUDIT_READS_PER_SECOND,
-        )),
-        Arc::new(crate::outbound::stripe_audit::StripeDomainAudit {
-            teams: teams_repo_impl.clone(),
-            roles: Arc::new(user_roles_and_permissions_service.clone()),
-            identity: crate::outbound::stripe_identity::PgStripeIdentity::new(db.clone()),
-        }),
-    ));
-    let stripe_inbox_stop = CancellationToken::new();
-    let stripe_inbox_tasks = TaskTracker::new();
-    let stripe_inbox_wake = Arc::new(tokio::sync::Notify::new());
-    stripe_inbox_tasks.spawn(stripe_inbox::outbound::pg_wake::listen(
-        db.clone(),
-        stripe_inbox_wake.clone(),
-        stripe_inbox_stop.clone(),
-    ));
-    stripe_inbox_tasks.spawn(stripe_inbox::inbound::worker::run_inbox_worker(
-        stripe_inbox.clone(),
-        stripe_inbox_wake,
-        stripe_inbox_stop.clone(),
-    ));
-    stripe_inbox_tasks.spawn(stripe_inbox::inbound::worker::run_audit(
-        stripe_audit,
-        stripe_inbox::inbound::worker::AUDIT_CHECK_INTERVAL,
-        stripe_inbox_stop.clone(),
-    ));
-    stripe_inbox_tasks.close();
     let user_deletion = Arc::new(
         crate::outbound::user_deletion::UserDeletionAdapter::new(
             db.clone(),
@@ -948,7 +748,6 @@ async fn run_server() -> anyhow::Result<()> {
             teams_service.clone(),
             onboarding::outbound::pg_onboarding_repo::PgOnboardingRepo::new(db.clone()),
             contacts_ingress,
-            stripe_client.clone(),
             internal_key,
             harness_url,
             scheduled_action_url,
@@ -996,12 +795,7 @@ async fn run_server() -> anyhow::Result<()> {
     let agent_api_keys = Arc::new(agent_api_keys::domain::AgentKeyService::new(
         agent_api_keys::outbound::PgAgentKeyRepo::new(db.clone()),
         agent_api_keys::outbound::KmsAgentKeyCipher::new(cursor_kms),
-        agent_api_keys::outbound::EntitlementKeyPlans::new(
-            ai_billing::outbound::RolesTeamsEntitlementSource::new(
-                user_roles_and_permissions_service.clone(),
-                teams_repo_impl.clone(),
-            ),
-        ),
+        agent_api_keys::outbound::AllowAllKeyPlans,
     ));
     // Only to authorize changes to an agent's API key, with the agents' own
     // rule; agents themselves are created and edited in document storage.
@@ -1028,10 +822,6 @@ async fn run_server() -> anyhow::Result<()> {
             bots,
             codex_connection,
             macro_cache_client: Arc::new(macro_cache_client),
-            stripe_client,
-            subscription_checkout,
-            subscription_plan,
-            subscription_status,
             document_storage_service_client,
             static_file_service_client,
             static_file_public_url,
@@ -1058,10 +848,8 @@ async fn run_server() -> anyhow::Result<()> {
                     .context("failed to parse MACRO_API_TOKEN_EXPIRY_SECONDS as usize")?,
             },
             internal_api_key,
-            stripe_webhook_secret,
             user_roles_and_permissions_service: Arc::new(user_roles_and_permissions_service),
             teams_service,
-            stripe_inbox,
             computer_service,
             team_agents_service,
             team_agent_oversight,
@@ -1092,9 +880,6 @@ async fn run_server() -> anyhow::Result<()> {
             }),
             loops_client: Arc::new(loops_client),
             analytics_client,
-            stripe_prices,
-            ai_billing_service,
-            ai_payment_gateway: Arc::new(ai_payment_gateway),
         },
         config.port,
     )
@@ -1104,24 +889,6 @@ async fn run_server() -> anyhow::Result<()> {
     let _ = grant_cleanup.await;
     identity_link_release.abort();
     let _ = identity_link_release.await;
-    // A sweep interrupted here leaves nothing half done: each settlement
-    // step commits on its own and the next sweep, on any replica, resumes.
-    if let Some(sweep) = settlement_sweep {
-        sweep.abort();
-    }
-
-    // Lets an inbox pass finish its applies; an interrupted one is only
-    // retried, since cursors advance after each apply.
-    stripe_inbox_stop.cancel();
-    if tokio::time::timeout(STRIPE_INBOX_DRAIN_TIMEOUT, stripe_inbox_tasks.wait())
-        .await
-        .is_err()
-    {
-        tracing::warn!(
-            timeout_seconds = STRIPE_INBOX_DRAIN_TIMEOUT.as_secs(),
-            "timed out waiting for the stripe inbox worker to finish"
-        );
-    }
 
     // Lets a computer worker pass in progress finish and record it.
     computer_workers_stop.cancel();
@@ -1167,12 +934,6 @@ async fn run_server() -> anyhow::Result<()> {
 const EVENT_BROKER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
 const INVITE_REMINDER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
 const COMPUTER_WORKERS_DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
-const STRIPE_INBOX_DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
-/// Stripe reads per replica for the inbox: its 20 req/s share of the live
-/// limit, over up to ten replicas.
-const STRIPE_INBOX_READS_PER_SECOND: u32 = 2;
-/// Stripe reads for the daily audit, which one replica runs.
-const STRIPE_AUDIT_READS_PER_SECOND: u32 = 5;
 const MICROSOFT_GRANT_CLEANUP_INTERVAL: Duration = Duration::from_secs(5 * 60);
 const IDENTITY_LINK_RELEASE_INTERVAL: Duration = Duration::from_secs(5 * 60);
 /// PostHog's US ingestion origin, used when `POSTHOG_HOST` is unset.

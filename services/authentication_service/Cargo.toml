@@ -36,8 +36,6 @@ agent_correlation = { path = "../../crates/agent_correlation", features = ["http
 crm = { path = "../../crates/crm", default-features = false, features = ["lookup"] }
 agent_api_keys = { path = "../../crates/agent_api_keys" }
 agent_mailbox = { path = "../../crates/agent_mailbox", features = ["wire"] }
-ai_billing = { path = "../../crates/ai_billing" }
-ai_usage = { path = "../../crates/ai_usage" }
 initiative = { path = "../../crates/initiative", default-features = false, features = ["postgres"] }
 codex_connection = { path = "../../crates/codex_connection" }
 codex_cloud_agents = { path = "../../crates/codex_cloud_agents" }
@@ -48,12 +46,6 @@ calendar_events = { path = "../../crates/calendar_events" }
 analytics_client = { path = "../../crates/analytics_client" }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
-async-stripe = { workspace = true, default-features = false, features = [
-  "billing",
-  "checkout",
-  "runtime-tokio-hyper",
-] }
-async-stripe-webhook = { version = "1.0.0-alpha.4", default-features = false }
 aws-sdk-kms = { workspace = true }
 aws-sdk-secretsmanager = { workspace = true }
 aws-sdk-sesv2 = { workspace = true }
@@ -112,7 +104,6 @@ hosted_runtimes = { path = "../../crates/hosted_runtimes", default-features = fa
 ] }
 http-body-util = { workspace = true }
 jsonwebtoken = { workspace = true }
-lazy-regex = { workspace = true }
 loops_client = { path = "../../crates/loops_client" }
 macro_auth = { path = "../../crates/macro_auth" }
 macro_authorization = { path = "../../crates/macro_authorization", features = [
@@ -179,7 +170,6 @@ sqs_client = { path = "../../crates/sqs_client", default-features = false, featu
   "email",
   "search",
 ] }
-stripe_inbox = { path = "../../crates/stripe_inbox" }
 strum = { workspace = true }
 system_status = { path = "../../crates/system_status", features = [
   "connection_gateway",
@@ -215,6 +205,3 @@ macro_db_migrator = { path = "../../crates/macro_db_migrator" }
 serde_urlencoded = { workspace = true }
 tracing-subscriber = { workspace = true }
 wiremock = { workspace = true }
-
-[package.metadata.cargo-machete]
-ignored = ["async-stripe"]

@@ -16,9 +16,9 @@ use model::authentication::login::request::{AppleLoginRequest, PasswordRequest};
 use system_status::domain::models::{CurrentSystemStatus, StatusUpdate, SystemStatus};
 use system_status::inbound::axum_router::SystemStatusHistory;
 use teams::domain::model::{
-    PatchTeamCrmSettingsRequest, PatchTeamCrmSettingsResponse, PatchTeamMemberPlanRequest,
-    PatchTeamRequest, PatchTeamUserRole, Team, TeamInviteDetails, TeamInviteLinkTeam,
-    TeamInviteLinkToken, TeamMember, TeamPlan, TeamRole, TeamWithMembers,
+    PatchTeamCrmSettingsRequest, PatchTeamCrmSettingsResponse, PatchTeamRequest, PatchTeamUserRole,
+    Team, TeamInviteDetails, TeamInviteLinkTeam, TeamInviteLinkToken, TeamMember, TeamPlan,
+    TeamRole, TeamWithMembers,
 };
 use teams::inbound::axum_router::domain_notice::SendDomainNoticeResponse;
 use teams::inbound::axum_router::get_team_invites::TeamInvitesResponse as TeamTeamInvitesResponse;
@@ -54,12 +54,6 @@ use crate::api::user::patch_user_group::PatchUserGroupRequest;
 use crate::api::user::patch_user_onboarding::PatchUserOnboardingRequest;
 use crate::api::user::post_get_names::PostGetNamesRequestBody;
 use crate::api::user::post_get_names_with_email::GetNamesWithEmailRequestBody;
-use crate::api::user::stripe::change_plan::{ChangePlanRequest, ChangePlanResponse};
-use crate::api::user::stripe::create_checkout_session_v2::{
-    CheckoutSessionV2Response, CreateCheckoutSessionV2Request,
-};
-use crate::api::user::stripe::create_portal_session::CreatePortalSessionRequest;
-use crate::api::user::stripe::{PaidPlan, StripeSessionResponse};
 use crate::api::{
     email, github_pull_requests, health, jwt, link, login, logout, merge, mobile_welcome_email,
     oauth, oauth2, permissions, session, user,
@@ -161,19 +155,6 @@ use model::user::{
                 user::get_user_quota::handler,
                 user::get_legacy_user_permissions::handler,
                 user::patch_tutorial::handler,
-                user::stripe::create_checkout_session_v2::create_checkout_session,
-                user::stripe::create_portal_session::create_portal_session,
-                user::stripe::change_plan::change_plan,
-                user::stripe::subscription_status::subscription_status,
-                user::stripe::trial_eligibility::trial_eligibility,
-
-                /// /ai-billing
-                ai_billing::inbound::axum_router::get_summary_handler::<crate::api::context::AiBillingServiceType, crate::api::context::AuthorizationService>,
-                ai_billing::inbound::axum_router::get_plans_handler,
-                ai_billing::inbound::axum_router::update_overage_handler::<crate::api::context::AiBillingServiceType, crate::api::context::AuthorizationService>,
-                ai_billing::inbound::axum_router::update_auto_reload_handler::<crate::api::context::AiBillingServiceType, crate::api::context::AuthorizationService>,
-                ai_billing::inbound::axum_router::create_credit_checkout_handler::<crate::api::context::AiBillingServiceType, crate::api::context::AuthorizationService>,
-                ai_billing::inbound::axum_router::purchase_credits_handler::<crate::api::context::AiBillingServiceType, crate::api::context::AuthorizationService>,
 
                 /// /session
                 session::session_login::handler,
@@ -195,15 +176,15 @@ use model::user::{
                 teams::inbound::axum_router::patch_team::handler::<crate::api::context::TeamsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 teams::inbound::axum_router::patch_team_crm_settings::handler::<crate::api::context::TeamsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 teams::inbound::axum_router::toggle_auto_join_domain::handler::<crate::api::context::TeamsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
-                hosted_runtimes::inbound::axum_router::list::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::paid_plan::TeamPaidPlan<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
-                hosted_runtimes::inbound::axum_router::offer::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::paid_plan::TeamPaidPlan<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
-                hosted_runtimes::inbound::axum_router::rollout::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::paid_plan::TeamPaidPlan<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
-                hosted_runtimes::inbound::axum_router::usage::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::paid_plan::TeamPaidPlan<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
-                hosted_runtimes::inbound::axum_router::purchase::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::paid_plan::TeamPaidPlan<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
-                hosted_runtimes::inbound::axum_router::power::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::paid_plan::TeamPaidPlan<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
-                hosted_runtimes::inbound::axum_router::retry::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::paid_plan::TeamPaidPlan<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
-                hosted_runtimes::inbound::axum_router::release::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::paid_plan::TeamPaidPlan<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
-                hosted_runtimes::inbound::axum_router::complete_setup::<hosted_runtimes::outbound::pg::PgComputerRepo, crate::outbound::paid_plan::TeamPaidPlan<crate::api::context::TeamsServiceType>, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                hosted_runtimes::inbound::axum_router::list::<hosted_runtimes::outbound::pg::PgComputerRepo, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                hosted_runtimes::inbound::axum_router::offer::<hosted_runtimes::outbound::pg::PgComputerRepo, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                hosted_runtimes::inbound::axum_router::rollout::<hosted_runtimes::outbound::pg::PgComputerRepo, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                hosted_runtimes::inbound::axum_router::usage::<hosted_runtimes::outbound::pg::PgComputerRepo, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                hosted_runtimes::inbound::axum_router::purchase::<hosted_runtimes::outbound::pg::PgComputerRepo, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                hosted_runtimes::inbound::axum_router::power::<hosted_runtimes::outbound::pg::PgComputerRepo, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                hosted_runtimes::inbound::axum_router::retry::<hosted_runtimes::outbound::pg::PgComputerRepo, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                hosted_runtimes::inbound::axum_router::release::<hosted_runtimes::outbound::pg::PgComputerRepo, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
+                hosted_runtimes::inbound::axum_router::complete_setup::<hosted_runtimes::outbound::pg::PgComputerRepo, hosted_runtimes::domain::service::SystemClock, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 team_agents::inbound::axum_router::create_team_agent_handler::<crate::api::context::TeamAgentsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 team_agents::inbound::axum_router::list_team_agents_handler::<crate::api::context::TeamAgentsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 team_agents::inbound::axum_router::update_team_agent_handler::<crate::api::context::TeamAgentsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
@@ -221,7 +202,6 @@ use model::user::{
                 teams::inbound::axum_router::get_user_invites::handler::<crate::api::context::TeamsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 teams::inbound::axum_router::get_user_teams::handler::<crate::api::context::TeamsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 teams::inbound::axum_router::remove_user_from_team::handler::<crate::api::context::TeamsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
-                teams::inbound::axum_router::patch_team_member_plan::handler::<crate::api::context::TeamsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 teams::inbound::axum_router::delete_team_invite::handler::<crate::api::context::TeamsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 teams::inbound::axum_router::invite_link::get_handler::<crate::api::context::TeamsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
                 teams::inbound::axum_router::invite_link::create_handler::<crate::api::context::TeamsServiceType, crate::api::context::EntityAccessServiceType, crate::api::context::AuthorizationService>,
@@ -315,27 +295,6 @@ use model::user::{
                         StatusUpdate,
                         SystemStatusHistory,
 
-                        // Plans and AI billing
-                        PaidPlan,
-                        ChangePlanRequest,
-                        ChangePlanResponse,
-                        ai_billing::UsageSnapshot,
-                        ai_billing::PlanTier,
-                        ai_billing::DenyReason,
-                        ai_billing::inbound::axum_router::AiBillingErrorBody,
-                        ai_billing::inbound::axum_router::PlanCatalogEntry,
-                        ai_billing::inbound::axum_router::PlanCatalogResponse,
-                        ai_billing::inbound::axum_router::UpdateOverageRequest,
-                        ai_billing::inbound::axum_router::UpdateAutoReloadRequest,
-                        ai_billing::inbound::axum_router::AutoReloadDefaults,
-                        ai_billing::AutoReloadSnapshot,
-                        ai_billing::inbound::axum_router::CreditCheckoutRequestBody,
-                        ai_billing::inbound::axum_router::CreditCheckoutResponse,
-                        ai_billing::inbound::axum_router::CreditPurchaseRequestBody,
-                        ai_billing::inbound::axum_router::CreditPurchaseResponse,
-                        ai_billing::CreditPurchaseStatus,
-                        ai_billing::CreditPurchaseSnapshot,
-
                         // GitHub pull requests
                         EnrichGithubPullRequestsProxyRequest,
                         EnrichGithubPullRequestsResponse,
@@ -363,12 +322,6 @@ use model::user::{
                         GetLegacyUserPermissionsResponse,
                         PatchUserTutorialRequest,
 
-                        // Stripe
-                        CreateCheckoutSessionV2Request,
-                        CheckoutSessionV2Response,
-                        CreatePortalSessionRequest,
-                        StripeSessionResponse,
-
                         // User onboarding
                         PatchUserGroupRequest,
                         PatchUserOnboardingRequest,
@@ -384,7 +337,6 @@ use model::user::{
                         CreateTeamRequest,
                         InviteToTeamRequest,
                         PatchTeamRequest,
-                        PatchTeamMemberPlanRequest,
                         PatchTeamUserRole,
                         PatchTeamCrmSettingsRequest,
                         PatchTeamCrmSettingsResponse,
@@ -414,7 +366,6 @@ use model::user::{
                         hosted_runtimes::domain::models::ComputerOffer,
                         hosted_runtimes::domain::usage::ComputerUsage,
                         hosted_runtimes::domain::usage::UsagePoint,
-                        crate::service::subscription_status::billing::BillingInterval,
                         hosted_runtimes::inbound::axum_router::PurchaseBody,
                         hosted_runtimes::inbound::axum_router::ComputerRollout,
                         hosted_runtimes::inbound::axum_router::Purchased,

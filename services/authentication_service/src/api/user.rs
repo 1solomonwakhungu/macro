@@ -4,7 +4,7 @@ use axum::{
 };
 use tower_cookies::CookieManagerLayer;
 
-use crate::api::{ApiContext, context::EntityAccessServiceType};
+use crate::api::ApiContext;
 
 // needs to be public in api crate for swagger
 pub(in crate::api) mod agent_setup;
@@ -26,7 +26,6 @@ pub(in crate::api) mod profile_picture_change;
 pub(in crate::api) mod put_name;
 pub(in crate::api) mod put_profile_picture;
 pub(in crate::api) mod put_profile_picture_file;
-pub(in crate::api) mod stripe;
 
 pub fn router(state: ApiContext) -> Router<ApiContext> {
     Router::new().merge(router_with_auth(state))
@@ -63,27 +62,6 @@ fn router_with_auth(state: ApiContext) -> Router<ApiContext> {
         .route("/tutorial", patch(patch_tutorial::handler))
         .route("/ai_consent", patch(patch_ai_consent::handler))
         .route("/quota", get(get_user_quota::handler))
-        .route(
-            "/stripe/trial_eligibility",
-            get(stripe::trial_eligibility::trial_eligibility),
-        )
-        .route(
-            "/stripe/checkoutv2",
-            post(
-                stripe::create_checkout_session_v2::create_checkout_session::<
-                    EntityAccessServiceType,
-                >,
-            ),
-        )
-        .route(
-            "/stripe/portal",
-            post(stripe::create_portal_session::create_portal_session),
-        )
-        .route(
-            "/stripe/plan",
-            post(stripe::change_plan::change_plan)
-                .get(stripe::subscription_status::subscription_status),
-        )
         .route(
             "/legacy_user_permissions",
             get(get_legacy_user_permissions::handler),

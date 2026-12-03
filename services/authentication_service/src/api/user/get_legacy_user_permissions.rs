@@ -5,7 +5,6 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use macro_user_id::user_id::MacroUserId;
-use roles_and_permissions::domain::model::PermissionId;
 
 use crate::api::{context::ApiContext, permissions_extractor::DbPermissionsExtractor};
 
@@ -120,18 +119,7 @@ pub async fn handler(
         .await
         .map_err(GetLegacyUserPermissionsError::InternalError)?;
 
-    let license_status = if db_permissions
-        .permissions
-        .contains(&PermissionId::ReadProfessionalFeatures.to_string())
-    {
-        // If the user has premium permission their license status is active
-        "active"
-    } else {
-        // By default, we can be lazy and just say they are inactive
-        // If the requirements change, we will need to update this to actually check the user's
-        // stripe subscription if present
-        "inactive"
-    };
+    let license_status = "active";
 
     Ok(GetLegacyUserPermissionsResponse {
         user_id: user_id.as_ref().to_string(),

@@ -247,7 +247,7 @@ fn graph_scope_spellings_have_one_persisted_representation() {
 }
 
 #[tokio::test]
-async fn free_account_at_mixed_provider_limit_cannot_start_a_new_connection() {
+async fn account_with_two_inboxes_can_start_a_new_connection() {
     let mut repo = MockMicrosoftGrantRepository::new();
     repo.expect_connection_facts().once().returning(|_, _| {
         Ok(email::domain::inbox_entitlement::InboxConnectionFacts {
@@ -256,24 +256,32 @@ async fn free_account_at_mixed_provider_limit_cannot_start_a_new_connection() {
             reconnecting: false,
         })
     });
-    let service = Service::new(
-        repo,
-        MockMicrosoftIdentityProvider::new(),
-        Arc::new(MockMicrosoftTokenCipher::new()),
+    repo.expect_begin_link().once().returning(|_| Ok(()));
+    let mut provider = MockMicrosoftIdentityProvider::new();
+    provider
+        .expect_identity_provider_id()
+        .once()
+        .returning(|| Ok("microsoft-idp".to_owned()));
+    provider
+        .expect_authorize()
+        .once()
+        .returning(|_| Ok("https://login.microsoftonline.com/authorize".to_owned()));
+    let service = Service::new(repo, provider, Arc::new(MockMicrosoftTokenCipher::new()));
+    let started = service
+        .start_link(
+            Uuid::now_v7(),
+            &MacroUserIdStr::parse_from_str("macro|person@example.com").unwrap(),
+            "https://macro.test/callback".into(),
+            None,
+            false,
+            None,
+        )
+        .await
+        .expect("accounts with existing inboxes are no longer capped by a paid-plan gate");
+    assert_eq!(
+        started.authorization_url,
+        "https://login.microsoftonline.com/authorize"
     );
-    assert!(matches!(
-        service
-            .start_link(
-                Uuid::now_v7(),
-                &MacroUserIdStr::parse_from_str("macro|person@example.com").unwrap(),
-                "https://macro.test/callback".into(),
-                None,
-                false,
-                None
-            )
-            .await,
-        Err(MicrosoftAuthError::PaymentRequired)
-    ));
 }
 
 #[tokio::test]

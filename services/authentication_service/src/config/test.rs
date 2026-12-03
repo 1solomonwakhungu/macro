@@ -19,111 +19,17 @@ fn config_values() -> serde_json::Value {
         "MICROSOFT_CLIENT_SECRET",
         "MICROSOFT_TENANT_ID",
         "MICROSOFT_TOKEN_KMS_KEY_ID",
-        "STRIPE_SECRET_KEY",
         "SERVICE_INTERNAL_AUTH_KEY",
         "GITHUB_CLIENT_ID",
         "GITHUB_CLIENT_SECRET",
         "GITHUB_IDP_ID",
         "ACCOUNT_LINK_STATE_SECRET",
-        "STRIPE_PRICE_ID",
         "INTERNAL_API_KEY",
         "KAFKA_BROKERS",
     ] {
         values[key] = serde_json::json!("test");
     }
-    values["AI_USAGE_FREE_INCLUDED_ALLOWANCE_CENTS"] = serde_json::json!(500);
-    values["AI_USAGE_INCLUDED_ALLOWANCE_CENTS"] = serde_json::json!(2_000);
-    values["AI_USAGE_BUSINESS_INCLUDED_ALLOWANCE_CENTS"] = serde_json::json!(6_000);
-    values["AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS"] = serde_json::json!(10_000);
-    values["AI_USAGE_OVERAGE_MARKUP_PERCENT"] = serde_json::json!(5);
     values
-}
-
-#[test]
-fn ai_pricing_is_mandatory_and_validated() {
-    use ai_billing::PlanTier;
-
-    let config: Config = serde_json::from_value(config_values()).unwrap();
-    let pricing = config.ai_pricing();
-    assert_eq!(pricing.included_allowance_cents_for(PlanTier::Free), 500);
-    assert_eq!(
-        pricing.included_allowance_cents_for(PlanTier::Premium),
-        2_000
-    );
-    assert_eq!(pricing.included_allowance_cents_for(PlanTier::Max), 10_000);
-    assert_eq!(pricing.overage_markup_percent(), 5);
-
-    for key in [
-        "AI_USAGE_FREE_INCLUDED_ALLOWANCE_CENTS",
-        "AI_USAGE_INCLUDED_ALLOWANCE_CENTS",
-        "AI_USAGE_BUSINESS_INCLUDED_ALLOWANCE_CENTS",
-        "AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS",
-        "AI_USAGE_OVERAGE_MARKUP_PERCENT",
-    ] {
-        let mut values = config_values();
-        values.as_object_mut().unwrap().remove(key);
-        assert!(
-            serde_json::from_value::<Config>(values.clone()).is_err(),
-            "{key} must be mandatory"
-        );
-        values[key] = serde_json::json!("2000");
-        assert!(
-            serde_json::from_value::<Config>(values).is_err(),
-            "{key} must be an integer"
-        );
-    }
-    let mut values = config_values();
-    values["AI_USAGE_OVERAGE_MARKUP_PERCENT"] = serde_json::json!(100);
-    assert!(serde_json::from_value::<Config>(values).is_err());
-    for key in [
-        "AI_USAGE_FREE_INCLUDED_ALLOWANCE_CENTS",
-        "AI_USAGE_INCLUDED_ALLOWANCE_CENTS",
-        "AI_USAGE_BUSINESS_INCLUDED_ALLOWANCE_CENTS",
-        "AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS",
-    ] {
-        let mut values = config_values();
-        values[key] = serde_json::json!(-1);
-        assert!(
-            serde_json::from_value::<Config>(values).is_err(),
-            "{key} must be non-negative"
-        );
-    }
-}
-
-#[test]
-fn billing_enforcement_config_defaults_off_and_requires_a_boolean() {
-    let mut values = config_values();
-    let config: Config = serde_json::from_value(values.clone()).unwrap();
-    assert_eq!(
-        config.enable_ai_usage_enforcement,
-        ai_billing::AiUsageEnforcement::Disabled
-    );
-    for enabled in [false, true] {
-        values["ENABLE_AI_USAGE_ENFORCEMENT"] = serde_json::json!(enabled);
-        let config: Config = serde_json::from_value(values.clone()).unwrap();
-        assert_eq!(config.enable_ai_usage_enforcement.is_enabled(), enabled);
-    }
-    values["ENABLE_AI_USAGE_ENFORCEMENT"] = serde_json::json!("invalid");
-    assert!(serde_json::from_value::<Config>(values).is_err());
-}
-
-#[test]
-fn billing_settlement_config_defaults_off_and_requires_a_boolean() {
-    let mut values = config_values();
-    let config: Config = serde_json::from_value(values.clone()).unwrap();
-    assert_eq!(
-        config.enable_ai_usage_billing,
-        ai_billing::AiUsageBilling::Disabled
-    );
-    for enabled in [false, true] {
-        values["ENABLE_AI_USAGE_BILLING"] = serde_json::json!(enabled);
-        let config: Config = serde_json::from_value(values.clone()).unwrap();
-        assert_eq!(config.enable_ai_usage_billing.is_enabled(), enabled);
-        // The two policies are independent.
-        assert!(!config.enable_ai_usage_enforcement.is_enabled());
-    }
-    values["ENABLE_AI_USAGE_BILLING"] = serde_json::json!("invalid");
-    assert!(serde_json::from_value::<Config>(values).is_err());
 }
 
 #[test]

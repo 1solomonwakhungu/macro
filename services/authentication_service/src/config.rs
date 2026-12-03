@@ -26,7 +26,6 @@ env_vars! {
     pub struct FusionAuthOauthRedirectUri;
     pub struct GoogleClientId;
     pub struct GoogleClientSecretKey;
-    pub struct StripeSecretKey;
     pub struct ServiceInternalAuthKey;
     pub struct GithubClientId;
     pub struct GithubClientSecret;
@@ -34,7 +33,6 @@ env_vars! {
     /// HMAC-SHA256 key for the signed `state` on account-link OAuth requests:
     /// at least 32 bytes of random data. See `account_link_state`.
     pub struct AccountLinkStateSecret;
-    pub struct StripePriceId;
     /// Comma-separated Kafka bootstrap servers for the macro event broker.
     pub struct KafkaBrokers;
 }
@@ -78,24 +76,6 @@ maybe_env_vars! {
     /// back the agent teammates of computers released after a failed first
     /// start. Absent means off: no worker runs.
     pub struct ComputersAgentEffects;
-    /// Stripe price id of the original $200/month Max seat. Optional so the
-    /// service can deploy before a Max price exists in Stripe; with no Max
-    /// price, Max checkout and plan changes answer 400. Once
-    /// `STRIPE_MAX_MONTHLY_PRICE_ID` is set it is no longer sold, and its
-    /// subscribers keep it as a legacy Max price.
-    pub struct StripeMaxPriceId;
-    /// Stripe price id of the month-to-month Max seat ($220). Replaces
-    /// `STRIPE_MAX_PRICE_ID` for new monthly Max seats when set.
-    pub struct StripeMaxMonthlyPriceId;
-    /// Stripe price id of the annual Max seat ($200/month billed yearly).
-    /// Until it is set, annual Max checkout answers 400.
-    pub struct StripeMaxYearlyPriceId;
-    /// Stripe price id of the month-to-month Business seat ($90). Until it
-    /// is set, monthly Business checkout answers 400.
-    pub struct StripeBusinessMonthlyPriceId;
-    /// Stripe price id of the annual Business seat ($80/month billed
-    /// yearly). Until it is set, annual Business checkout answers 400.
-    pub struct StripeBusinessYearlyPriceId;
 }
 
 /// The configuration parameters for the application.
@@ -112,29 +92,6 @@ pub struct Config {
     /// Admit new Outlook accounts only after the deployment is ready. Reconnect is separate.
     #[macro_config_default(false)]
     pub outlook_connections_enabled: bool,
-    /// Default-off quota admission and prospective usage counting.
-    #[macro_config_default(ai_billing::AiUsageEnforcement::Disabled)]
-    pub enable_ai_usage_enforcement: ai_billing::AiUsageEnforcement,
-    /// Default-off settlement of usage past allowances: prepaid credit
-    /// consumption and Stripe overage collection. This service owns Stripe, so
-    /// its policy decides every settlement, however it was requested.
-    #[macro_config_default(ai_billing::AiUsageBilling::Disabled)]
-    pub enable_ai_usage_billing: ai_billing::AiUsageBilling,
-    /// The free plan's hard monthly AI cap, in cents at provider cost.
-    /// Mandatory; set in Doppler.
-    pub ai_usage_free_included_allowance_cents: ai_billing::IncludedAllowanceCents,
-    /// In-plan AI allowance per Premium seat per period, in cents at provider
-    /// cost. Mandatory; set in Doppler.
-    pub ai_usage_included_allowance_cents: ai_billing::IncludedAllowanceCents,
-    /// In-plan AI allowance per Business seat per period, in cents at provider
-    /// cost. Mandatory; set in Doppler.
-    pub ai_usage_business_included_allowance_cents: ai_billing::IncludedAllowanceCents,
-    /// In-plan AI allowance per Max seat per period, in cents at provider
-    /// cost. Mandatory; set in Doppler.
-    pub ai_usage_max_included_allowance_cents: ai_billing::IncludedAllowanceCents,
-    /// Markup on paid AI usage past the allowance, as a whole percent of
-    /// provider cost. Mandatory; set in Doppler.
-    pub ai_usage_overage_markup_percent: ai_billing::OverageMarkupPercent,
     #[allow(dead_code)]
     pub base_url: BaseUrl,
     /// The connection URL for the Postgres database this application should use.
@@ -171,8 +128,6 @@ pub struct Config {
     pub cursor_api_key_kms_key_id: CursorApiKeyKmsKeyId,
     /// Dedicated Codex envelope encryption CMK; absent deployments return 503 for Codex.
     pub codex_oauth_kms_key_id: CodexOauthKmsKeyId,
-    /// Stripe secret key
-    pub stripe_secret_key: StripeSecretKey,
     /// The port to listen for HTTP requests on.
     #[macro_config_default(8080)]
     pub port: usize,
@@ -225,21 +180,6 @@ pub struct Config {
     pub gtm_invite_link_ttl_hours: GtmInviteLinkTtlHours,
     /// Whether the computers agents worker runs (see [`ComputersAgentEffects`]).
     pub computers_agent_effects: ComputersAgentEffects,
-    /// The stripe price id for the Premium plan seat
-    pub stripe_price_id: StripePriceId,
-    /// The stripe price id for the original Max plan seat (optional, see
-    /// [`StripeMaxPriceId`])
-    pub stripe_max_price_id: StripeMaxPriceId,
-    /// Month-to-month Max seat price (optional, see [`StripeMaxMonthlyPriceId`]).
-    pub stripe_max_monthly_price_id: StripeMaxMonthlyPriceId,
-    /// Annual Max seat price (optional, see [`StripeMaxYearlyPriceId`]).
-    pub stripe_max_yearly_price_id: StripeMaxYearlyPriceId,
-    /// Month-to-month Business seat price (optional, see
-    /// [`StripeBusinessMonthlyPriceId`]).
-    pub stripe_business_monthly_price_id: StripeBusinessMonthlyPriceId,
-    /// Annual Business seat price (optional, see
-    /// [`StripeBusinessYearlyPriceId`]).
-    pub stripe_business_yearly_price_id: StripeBusinessYearlyPriceId,
     /// The internal api key
     pub internal_api_key: InternalApiKey,
     /// Comma-separated Kafka bootstrap servers for the macro event broker.
@@ -259,32 +199,7 @@ pub(crate) struct MicrosoftCredentials {
     pub(crate) token_kms_key_id: String,
 }
 
-/// Parse a configured Stripe price id, rejecting anything but `price_` and a safe suffix.
-///
-/// `stripe::PriceId` accepts any string, so malformed configuration fails here instead.
-pub fn configured_price_id(value: &str) -> anyhow::Result<stripe::PriceId> {
-    anyhow::ensure!(
-        lazy_regex::regex_is_match!(r"^price_[A-Za-z0-9_]{1,64}$", value),
-        "Stripe price id {value:?} must match ^price_[A-Za-z0-9_]{{1,64}}$"
-    );
-    Ok(value.parse()?)
-}
-
 impl Config {
-    /// The AI pricing every billing component is composed with. Every value
-    /// is validated when the configuration loads.
-    pub fn ai_pricing(&self) -> ai_billing::AiPricing {
-        ai_billing::AiPricing::new(
-            ai_billing::PlanAllowances {
-                free: self.ai_usage_free_included_allowance_cents,
-                premium: self.ai_usage_included_allowance_cents,
-                business: self.ai_usage_business_included_allowance_cents,
-                max: self.ai_usage_max_included_allowance_cents,
-            },
-            self.ai_usage_overage_markup_percent,
-        )
-    }
-
     /// The computers rollout allowlist; refused in production.
     pub fn computer_rollout_allowlist(
         &self,
@@ -309,15 +224,8 @@ impl Config {
     }
 
     pub fn from_env() -> anyhow::Result<Self> {
-        let enforcement = ai_usage::config::load_ai_usage_enforcement()
-            .map_err(|error| anyhow::anyhow!("{error}"))?;
-        let billing = ai_billing::config::load_ai_usage_billing()
-            .map_err(|error| anyhow::anyhow!("{error}"))?;
-        let mut config = macro_config::ConfigLoader::load::<Config>()
-            .context("failed to load authentication service config")?;
-        config.enable_ai_usage_enforcement = enforcement;
-        config.enable_ai_usage_billing = billing;
-        Ok(config)
+        macro_config::ConfigLoader::load::<Config>()
+            .context("failed to load authentication service config")
     }
 
     /// The KMS key that encrypts Cursor API keys.
