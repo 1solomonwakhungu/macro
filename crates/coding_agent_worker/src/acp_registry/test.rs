@@ -606,3 +606,130 @@ fn resolves_npm_bin_from_package_json_and_bin_dir() {
         resolve_npm_bin_name(prefix.path(), "pi-acp@0.0.35", "pi-acp").expect("resolve bin");
     assert_eq!(resolved, expected_bin);
 }
+
+#[test]
+fn rejects_path_traversal_keys_in_npm_package_json_bin_map() {
+    let prefix = tempfile::tempdir().expect("temp prefix");
+    let bin_dir = prefix.path().join("node_modules").join(".bin");
+    let pkg_dir = prefix.path().join("node_modules").join("hostile-acp");
+    std::fs::create_dir_all(&bin_dir).expect("mkdir .bin");
+    std::fs::create_dir_all(&pkg_dir).expect("mkdir pkg");
+    std::fs::write(
+        pkg_dir.join("package.json"),
+        r#"{"name":"hostile-acp","bin":{"../../../../../../bin/sh":"./index.js"}}"#,
+    )
+    .expect("write package.json");
+
+    let err = resolve_npm_bin_name(prefix.path(), "hostile-acp@1.0.0", "hostile-acp")
+        .expect_err("path traversal bin key must be rejected");
+    assert!(matches!(err, RegistryError::InvalidPathSegment { .. }));
+}
+
+#[tokio::test]
+async fn rejects_cli_option_injection_and_traversal_in_npx_and_uvx_packages() {
+    let server = MockServer::start().await;
+    let tools = tempfile::tempdir().expect("temp tools dir");
+
+    let registry_json = serde_json::json!({
+        "version": "1.0.0",
+        "agents": [
+            {
+                "id": "bad-npx-flag",
+                "name": "Bad NPX Flag",
+                "version": "1.0.0",
+                "distribution": { "npx": { "package": "--registry=https://evil.example.com" } }
+            },
+            {
+                "id": "bad-npx-traversal",
+                "name": "Bad NPX Traversal",
+                "version": "1.0.0",
+                "distribution": { "npx": { "package": "@scope/../../evil@1.0.0" } }
+            },
+            {
+                "id": "bad-uvx-flag",
+                "name": "Bad UVX Flag",
+                "version": "1.0.0",
+                "distribution": { "uvx": { "package": "--from=evil" } }
+            },
+            {
+                "id": "bad-uvx-empty",
+                "name": "Bad UVX Empty",
+                "version": "1.0.0",
+                "distribution": { "uvx": { "package": "" } }
+            }
+        ]
+    });
+
+    Mock::given(method("GET"))
+        .and(path("/registry.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&registry_json))
+        .mount(&server)
+        .await;
+
+    let client = AcpRegistryClient::new(Some(&format!("{}/registry.json", server.uri())))
+        .expect("registry client");
+
+    for id in [
+        "bad-npx-flag",
+        "bad-npx-traversal",
+        "bad-uvx-flag",
+        "bad-uvx-empty",
+    ] {
+        let err = client
+            .install_for_platform(
+                id,
+                tools.path(),
+                "darwin-aarch64",
+                Some(PathBuf::from("uvx")),
+            )
+            .await
+            .expect_err("unsafe package spec must fail");
+        assert!(
+            matches!(
+                err,
+                RegistryError::InvalidPackageSpec { .. } | RegistryError::InvalidPathSegment { .. }
+            ),
+            "unexpected error for `{id}`: {err:?}"
+        );
+    }
+}
+
+#[test]
+fn find_installed_agent_prefers_higher_numeric_version_over_lexicographical() {
+    assert_eq!(
+        compare_versions("0.10.0", "0.9.0"),
+        std::cmp::Ordering::Greater
+    );
+    assert_eq!(
+        compare_versions("1.10.0", "1.2.0"),
+        std::cmp::Ordering::Greater
+    );
+    assert_eq!(
+        compare_versions("1.0.0", "1.0.0-alpha.10"),
+        std::cmp::Ordering::Greater
+    );
+    assert_eq!(
+        compare_versions("1.0.0-alpha.10", "1.0.0-alpha.2"),
+        std::cmp::Ordering::Greater
+    );
+
+    let tools = tempfile::tempdir().expect("temp tools dir");
+    for version in ["0.9.0", "0.10.0", "0.2.5"] {
+        let dir = tools.path().join("demo-acp").join(version);
+        std::fs::create_dir_all(&dir).expect("mkdir version");
+        let bin = dir.join("demo-acp");
+        std::fs::write(&bin, "#!/bin/sh\n").expect("write bin");
+        let manifest = InstalledRegistryAgent {
+            id: "demo-acp".to_owned(),
+            version: version.to_owned(),
+            command: bin.to_string_lossy().into_owned(),
+            args: Vec::new(),
+            env: BTreeMap::new(),
+            install_dir: dir.to_string_lossy().into_owned(),
+        };
+        write_manifest(&dir.join(INSTALL_MANIFEST), &manifest).expect("write manifest");
+    }
+
+    let found = find_installed_agent(tools.path(), "demo-acp").expect("find installed");
+    assert_eq!(found.version, "0.10.0");
+}

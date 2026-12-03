@@ -867,9 +867,36 @@ fn stopped_by_user(app: &AppHandle) -> bool {
         .is_some_and(|marker| !marker.autostart)
 }
 
-/// At app launch: resume the daemon whenever a config exists and the user has
-/// not stopped it, so agents are reachable without opening settings. A config
-/// whose credential lapsed re-pairs, and the webview approves the new code.
+/// Whether an `inspect` result represents a configured daemon ready to resume
+/// at app launch. A providers-only placeholder config initialized from
+/// `default.macrod.toml` has `workspace = "."`, which must not trigger
+/// autostart (under macOS launchd, `.` resolves to `/`).
+fn should_autostart(inspection: &serde_json::Value) -> bool {
+    let exists = inspection
+        .get("exists")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    if !exists {
+        return false;
+    }
+    if inspection
+        .get("error")
+        .is_some_and(|error| !error.is_null())
+    {
+        return false;
+    }
+    inspection
+        .get("workspace")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|path| !path.is_empty())
+        .is_some_and(|path| std::path::Path::new(path).is_absolute())
+}
+
+/// At app launch: resume the daemon whenever a configured workspace exists and
+/// the user has not stopped it, so agents are reachable without opening
+/// settings. A config whose credential lapsed re-pairs, and the webview
+/// approves the new code.
 pub(crate) fn autostart(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -877,10 +904,7 @@ pub(crate) fn autostart(app: &AppHandle) {
             return;
         }
         let configured = match macrod_query(&app, &["inspect"]).await {
-            Ok(inspection) => inspection
-                .get("exists")
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or(false),
+            Ok(inspection) => should_autostart(&inspection),
             Err(error) => {
                 tracing::warn!(target: "macrod", "autostart inspect failed: {error}");
                 false
@@ -976,5 +1000,31 @@ mod tests {
         validate_http_url("https://proxy.example.com").expect("https");
         assert!(validate_http_url("file:///etc/passwd").is_err());
         assert!(validate_http_url("not-a-url").is_err());
+    }
+
+    #[test]
+    fn autostart_skips_providers_only_placeholder_and_requires_absolute_workspace() {
+        assert!(!should_autostart(&serde_json::json!({
+            "exists": false,
+            "workspace": null
+        })));
+        // Placeholder written by `macrod providers set` from `default.macrod.toml`.
+        assert!(!should_autostart(&serde_json::json!({
+            "exists": true,
+            "workspace": "."
+        })));
+        assert!(!should_autostart(&serde_json::json!({
+            "exists": true,
+            "workspace": "relative/path"
+        })));
+        assert!(!should_autostart(&serde_json::json!({
+            "exists": true,
+            "error": "invalid config",
+            "workspace": "/Users/test/Macro"
+        })));
+        assert!(should_autostart(&serde_json::json!({
+            "exists": true,
+            "workspace": "/Users/test/Macro"
+        })));
     }
 }

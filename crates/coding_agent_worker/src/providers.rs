@@ -215,7 +215,7 @@ impl<'de> Deserialize<'de> for HarnessKind {
 )]
 pub enum ApiProtocol {
     #[serde(rename = "anthropic")]
-    #[strum(serialize = "anthropic")]
+    #[strum(to_string = "anthropic")]
     Anthropic,
     #[serde(
         rename = "openai-compatible",
@@ -224,7 +224,7 @@ pub enum ApiProtocol {
         alias = "openai"
     )]
     #[strum(
-        serialize = "openai-compatible",
+        to_string = "openai-compatible",
         serialize = "open-ai-compatible",
         serialize = "openai_compatible",
         serialize = "openai"
@@ -236,13 +236,13 @@ pub enum ApiProtocol {
         alias = "openai_responses"
     )]
     #[strum(
-        serialize = "openai-responses",
+        to_string = "openai-responses",
         serialize = "open-ai-responses",
         serialize = "openai_responses"
     )]
     OpenAiResponses,
     #[serde(rename = "google", alias = "gemini")]
-    #[strum(serialize = "google", serialize = "gemini")]
+    #[strum(to_string = "google", serialize = "gemini")]
     Google,
 }
 

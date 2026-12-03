@@ -420,6 +420,12 @@ impl ConfigForm {
         self.save()
     }
 
+    /// Clear any persisted `active_provider` selection without deleting saved
+    /// `[[providers]]` entries.
+    pub fn clear_active_provider(&mut self) {
+        self.doc.remove("active_provider");
+    }
+
     /// Remove the embedded credential while preserving the rest of the file.
     pub fn clear_credentials(&mut self) -> rootcause::Result<()> {
         self.doc.remove("credentials");

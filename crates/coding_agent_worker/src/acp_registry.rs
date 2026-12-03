@@ -77,6 +77,11 @@ pub enum RegistryError {
     UnsupportedPlatform { agent_id: String, platform: String },
     #[error("invalid {label} `{value}` in registry metadata")]
     InvalidPathSegment { label: &'static str, value: String },
+    #[error("invalid package specifier `{package}`: {reason}")]
+    InvalidPackageSpec {
+        package: String,
+        reason: &'static str,
+    },
     #[error("binary distribution for `{agent_id}` is missing a required SHA-256 checksum")]
     MissingChecksum { agent_id: String },
     #[error("binary distribution for `{agent_id}` has a malformed SHA-256 checksum")]
@@ -288,9 +293,65 @@ pub fn find_installed_agent(tools_root: &Path, agent_id: &str) -> Option<Install
         }
     }
 
-    // Prefer the highest version string lexicographically when multiple exist.
-    manifests.sort_by(|left, right| left.version.cmp(&right.version));
+    // Prefer the highest version numerically (e.g. `0.10.0` > `0.9.0`).
+    manifests.sort_by(|left, right| compare_versions(&left.version, &right.version));
     manifests.pop()
+}
+
+/// Compare version strings by numeric dot-separated segments (`0.10.0` > `0.9.0`),
+/// treating release versions as newer than prereleases on the same core version.
+pub(crate) fn compare_versions(left: &str, right: &str) -> std::cmp::Ordering {
+    fn split_version(raw: &str) -> (&str, Option<&str>) {
+        let stripped = raw.strip_prefix(['v', 'V']).unwrap_or(raw);
+        let without_build = stripped.split_once('+').map_or(stripped, |(base, _)| base);
+        match without_build.split_once('-') {
+            Some((core, pre)) => (core, Some(pre)),
+            None => (without_build, None),
+        }
+    }
+
+    let (left_core, left_pre) = split_version(left);
+    let (right_core, right_pre) = split_version(right);
+
+    let core_order = compare_dot_segments(left_core, right_core);
+    if core_order != std::cmp::Ordering::Equal {
+        return core_order;
+    }
+
+    match (left_pre, right_pre) {
+        (None, Some(_)) => return std::cmp::Ordering::Greater,
+        (Some(_), None) => return std::cmp::Ordering::Less,
+        (Some(l_pre), Some(r_pre)) => {
+            let pre_order = compare_dot_segments(l_pre, r_pre);
+            if pre_order != std::cmp::Ordering::Equal {
+                return pre_order;
+            }
+        }
+        (None, None) => {}
+    }
+
+    left.cmp(right)
+}
+
+fn compare_dot_segments(left: &str, right: &str) -> std::cmp::Ordering {
+    let mut left_parts = left.split('.');
+    let mut right_parts = right.split('.');
+    loop {
+        match (left_parts.next(), right_parts.next()) {
+            (Some(l), Some(r)) => {
+                let order = match (l.parse::<u64>(), r.parse::<u64>()) {
+                    (Ok(l_num), Ok(r_num)) => l_num.cmp(&r_num),
+                    _ => l.cmp(r),
+                };
+                if order != std::cmp::Ordering::Equal {
+                    return order;
+                }
+            }
+            (Some(_), None) => return std::cmp::Ordering::Greater,
+            (None, Some(_)) => return std::cmp::Ordering::Less,
+            (None, None) => return std::cmp::Ordering::Equal,
+        }
+    }
 }
 
 /// HTTP client for discovering and installing ACP Registry agents.
@@ -592,6 +653,8 @@ async fn install_npx(
     tools_root: &Path,
     install_dir: &Path,
 ) -> Result<InstalledRegistryAgent, RegistryError> {
+    validate_npm_package_spec(&npx.package)?;
+
     let agent_root = tools_root.join(&agent.id);
     std::fs::create_dir_all(&agent_root)?;
     let staging_dir = agent_root.join(format!(
@@ -606,6 +669,7 @@ async fn install_npx(
             .args(["install", "--no-audit", "--no-fund", "--loglevel=error"])
             .arg("--prefix")
             .arg(&staging_dir)
+            .arg("--")
             .arg(&npx.package)
             .stdin(Stdio::null())
             .kill_on_drop(true)
@@ -670,6 +734,8 @@ fn install_uvx(
     install_dir: &Path,
     uvx_path: Option<PathBuf>,
 ) -> Result<InstalledRegistryAgent, RegistryError> {
+    validate_uvx_package_spec(&uvx.package)?;
+
     let command = uvx_path
         .map(|path| path.to_string_lossy().into_owned())
         .ok_or_else(|| RegistryError::UvxNotFound {
@@ -700,8 +766,12 @@ fn resolve_npm_bin_name(
     package_spec: &str,
     agent_id: &str,
 ) -> Result<String, RegistryError> {
+    validate_npm_package_spec(package_spec)?;
+    validate_path_segment("agent id", agent_id)?;
+
     let pkg_name = strip_npm_version(package_spec);
     let unscoped = pkg_name.rsplit('/').next().unwrap_or(pkg_name);
+    validate_path_segment("npm package name", unscoped)?;
     let bin_dir = prefix.join("node_modules").join(".bin");
 
     // 1. Inspect the installed package's `package.json` `bin` field.
@@ -719,6 +789,11 @@ fn resolve_npm_bin_name(
                 return Ok(name);
             }
         } else if let Some(map) = bin_field.as_object() {
+            // Reject any path-traversal or malformed key in `bin` before
+            // touching the filesystem.
+            for key in map.keys() {
+                validate_path_segment("npm binary name", key)?;
+            }
             for preferred in [unscoped, agent_id] {
                 if map.contains_key(preferred) {
                     let name = platform_npm_bin_name(preferred);
@@ -749,7 +824,9 @@ fn resolve_npm_bin_name(
     let mut entries = Vec::new();
     if let Ok(dir) = std::fs::read_dir(&bin_dir) {
         for entry in dir.flatten() {
-            if let Some(name) = entry.file_name().to_str() {
+            if let Some(name) = entry.file_name().to_str()
+                && validate_path_segment("npm binary name", name).is_ok()
+            {
                 #[cfg(windows)]
                 if name.ends_with(".cmd") {
                     entries.push(name.to_owned());
@@ -769,6 +846,77 @@ fn resolve_npm_bin_name(
             agent_id: agent_id.to_owned(),
             cmd: platform_npm_bin_name(unscoped),
         })
+}
+
+fn validate_npm_package_spec(spec: &str) -> Result<(), RegistryError> {
+    validate_package_spec_basics(spec)?;
+    if spec.contains('\\') {
+        return Err(RegistryError::InvalidPackageSpec {
+            package: spec.to_owned(),
+            reason: "must not contain backslashes",
+        });
+    }
+    let pkg_name = strip_npm_version(spec);
+    if pkg_name.is_empty() {
+        return Err(RegistryError::InvalidPackageSpec {
+            package: spec.to_owned(),
+            reason: "package name must not be empty",
+        });
+    }
+    if let Some(scoped) = pkg_name.strip_prefix('@') {
+        let Some((scope, name)) = scoped.split_once('/') else {
+            return Err(RegistryError::InvalidPackageSpec {
+                package: spec.to_owned(),
+                reason: "scoped package must be `@scope/name`",
+            });
+        };
+        if name.contains('/') {
+            return Err(RegistryError::InvalidPackageSpec {
+                package: spec.to_owned(),
+                reason: "scoped package must not contain extra path segments",
+            });
+        }
+        validate_path_segment("npm scope", scope)?;
+        validate_path_segment("npm package name", name)?;
+    } else {
+        if pkg_name.contains('/') {
+            return Err(RegistryError::InvalidPackageSpec {
+                package: spec.to_owned(),
+                reason: "unscoped package must not contain path separators",
+            });
+        }
+        validate_path_segment("npm package name", pkg_name)?;
+    }
+    Ok(())
+}
+
+fn validate_uvx_package_spec(spec: &str) -> Result<(), RegistryError> {
+    validate_package_spec_basics(spec)
+}
+
+fn validate_package_spec_basics(spec: &str) -> Result<(), RegistryError> {
+    if spec.is_empty() || spec.trim() != spec {
+        return Err(RegistryError::InvalidPackageSpec {
+            package: spec.to_owned(),
+            reason: "package specifier must be non-empty without surrounding whitespace",
+        });
+    }
+    if spec.starts_with('-') {
+        return Err(RegistryError::InvalidPackageSpec {
+            package: spec.to_owned(),
+            reason: "package specifier must not start with `-`",
+        });
+    }
+    if spec
+        .bytes()
+        .any(|byte| byte == 0 || byte.is_ascii_whitespace() || byte.is_ascii_control())
+    {
+        return Err(RegistryError::InvalidPackageSpec {
+            package: spec.to_owned(),
+            reason: "package specifier must not contain whitespace or control characters",
+        });
+    }
+    Ok(())
 }
 
 fn platform_npm_bin_name(bin: &str) -> String {
@@ -802,6 +950,7 @@ fn validate_path_segment(label: &'static str, value: &str) -> Result<(), Registr
     if value.is_empty()
         || value == "."
         || value == ".."
+        || value.starts_with('-')
         || !value
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-' | b'+'))

@@ -353,3 +353,116 @@ fn providers_set_and_list_persist_with_0600_and_redact_secrets() {
     assert_eq!(from_file.id, "ephemeral");
     assert_eq!(from_file.harness, providers::HarnessKind::Antigravity);
 }
+
+#[test]
+fn providers_set_writes_canonical_api_protocols_to_toml() {
+    let directory = tempfile::tempdir().expect("temp dir");
+    let config_path = directory.path().join("macrod.toml");
+
+    let payload = r#"{
+        "providers": [
+            { "id": "p-ant", "display_name": "Ant", "api_protocol": "anthropic" },
+            { "id": "p-oai", "display_name": "OAI", "harness": "codex" },
+            { "id": "p-resp", "display_name": "Resp", "api_protocol": "openai-responses" },
+            { "id": "p-goog", "display_name": "Google", "harness": "antigravity" }
+        ]
+    }"#;
+    providers_set_json_at(&config_path, payload).expect("providers set");
+
+    let raw = std::fs::read_to_string(&config_path).expect("read toml");
+    assert!(raw.contains(r#"api_protocol = "anthropic""#), "{raw}");
+    assert!(
+        raw.contains(r#"api_protocol = "openai-compatible""#),
+        "{raw}"
+    );
+    assert!(
+        raw.contains(r#"api_protocol = "openai-responses""#),
+        "{raw}"
+    );
+    assert!(raw.contains(r#"api_protocol = "google""#), "{raw}");
+    assert!(!raw.contains("open-ai-compatible"), "{raw}");
+    assert!(!raw.contains("open-ai-responses"), "{raw}");
+    assert!(!raw.contains(r#"api_protocol = "gemini""#), "{raw}");
+    assert!(!raw.contains(r#"api_protocol = "openai""#), "{raw}");
+}
+
+#[test]
+fn configure_with_agent_clears_active_provider_unless_provider_flag_given() {
+    let directory = tempfile::tempdir().expect("temp dir");
+    let config_path = directory.path().join("macrod.toml");
+    let workspace = directory.path().join("workspace");
+    std::fs::create_dir_all(&workspace).expect("mkdir workspace");
+
+    providers_set_json_at(
+        &config_path,
+        r#"{
+            "active_provider": "claude-proxy",
+            "providers": [
+                {
+                    "id": "claude-proxy",
+                    "display_name": "Claude Proxy",
+                    "base_url": "https://proxy.example.com"
+                }
+            ]
+        }"#,
+    )
+    .expect("seed active provider");
+
+    // Changing only workspace keeps `active_provider`.
+    configure(
+        &config_path,
+        &ServiceOptions {
+            ignore_stdin_eof: false,
+            config: None,
+            profile: None,
+            agent: None,
+            workspace: Some(workspace.clone()),
+            provider: None,
+            provider_json: None,
+        },
+        None,
+    )
+    .expect("workspace-only configure");
+    let after_workspace = Config::load(&config_path).expect("load after workspace");
+    assert_eq!(
+        after_workspace.active_provider.as_deref(),
+        Some("claude-proxy")
+    );
+
+    // Switching back to a built-in `--agent` without `--provider` clears
+    // `active_provider` while preserving saved `[[providers]]`.
+    configure(
+        &config_path,
+        &ServiceOptions {
+            ignore_stdin_eof: false,
+            config: None,
+            profile: None,
+            agent: Some("antigravity".to_owned()),
+            workspace: None,
+            provider: None,
+            provider_json: None,
+        },
+        Some(agent_catalog::custom("agy acp").expect("agy agent")),
+    )
+    .expect("switch to --agent");
+    let after_agent = Config::load(&config_path).expect("load after agent switch");
+    assert_eq!(after_agent.active_provider, None);
+    assert_eq!(after_agent.providers.len(), 1);
+    assert_eq!(after_agent.harness.command, "agy");
+    assert_eq!(
+        select_active_provider(
+            &after_agent,
+            &ServiceOptions {
+                ignore_stdin_eof: false,
+                config: None,
+                profile: None,
+                agent: None,
+                workspace: None,
+                provider: None,
+                provider_json: None,
+            },
+        )
+        .expect("select after switch"),
+        None
+    );
+}

@@ -370,6 +370,9 @@ pub(crate) fn configure(
     form.drop_retired_settings();
     if let Some(agent) = &agent {
         form.apply_agent(agent);
+        if options.provider.is_none() && options.provider_json.is_none() {
+            form.clear_active_provider();
+        }
     }
     if let Some(workspace) = &options.workspace {
         form.apply_text(Setting::Workspace, &workspace.to_string_lossy())

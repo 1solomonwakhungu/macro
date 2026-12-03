@@ -80,6 +80,50 @@ fn protocol_defaults_intelligently_for_each_harness() {
 }
 
 #[test]
+fn api_protocol_serializes_canonically_for_display_as_ref_and_serde() {
+    let cases = [
+        (ApiProtocol::Anthropic, "anthropic"),
+        (ApiProtocol::OpenAiCompatible, "openai-compatible"),
+        (ApiProtocol::OpenAiResponses, "openai-responses"),
+        (ApiProtocol::Google, "google"),
+    ];
+    for (protocol, canonical) in cases {
+        assert_eq!(protocol.as_ref(), canonical);
+        assert_eq!(protocol.to_string(), canonical);
+        assert_eq!(
+            serde_json::to_string(&protocol).expect("serialize protocol"),
+            format!("\"{canonical}\"")
+        );
+        assert_eq!(
+            canonical.parse::<ApiProtocol>().expect("parse canonical"),
+            protocol
+        );
+    }
+
+    // Aliases still parse cleanly into canonical enum variants.
+    assert_eq!(
+        "openai".parse::<ApiProtocol>().expect("openai alias"),
+        ApiProtocol::OpenAiCompatible
+    );
+    assert_eq!(
+        "open-ai-compatible"
+            .parse::<ApiProtocol>()
+            .expect("open-ai-compatible alias"),
+        ApiProtocol::OpenAiCompatible
+    );
+    assert_eq!(
+        "openai_responses"
+            .parse::<ApiProtocol>()
+            .expect("openai_responses alias"),
+        ApiProtocol::OpenAiResponses
+    );
+    assert_eq!(
+        "gemini".parse::<ApiProtocol>().expect("gemini alias"),
+        ApiProtocol::Google
+    );
+}
+
+#[test]
 fn api_key_is_redacted_in_debug_and_summary() {
     let provider: ProviderInstanceConfig = serde_json::from_str(
         r#"{
