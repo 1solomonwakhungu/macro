@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                UPDATE user_provider_instances\n                SET is_default_for_workspace_ai = FALSE, updated_at = NOW()\n                WHERE user_id = $1 AND is_default_for_workspace_ai = TRUE AND id <> $2\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a370bd10fed88e70002c7c89b1f31b46ce3f4d6eae18be16c8dd46823b3f91c9"
+}
