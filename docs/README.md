@@ -45,3 +45,12 @@ Agent screens: [watch and take over an agent teammate's desktop](design/agent-sc
 CAPTCHA vision lab: [Kimi vision smoke test on loopback challenge families](design/kimi-vision-captcha-lab.md) (lab only).
 
 CRM: [selective email contribution design](design/crm-selective-email-contribution.md).
+
+## Unbilled BYO-provider setup
+
+Macro runs without paywalls, Stripe billing, or mandatory server AI keys. Users configure AI providers and local harnesses in **Settings → Providers** (`/app/settings/providers`, backed by [`crates/provider_configs`](../crates/provider_configs/AGENTS.md)) or via `macrod` ([`crates/coding_agent_worker`](../crates/coding_agent_worker/AGENTS.md)):
+
+- **Built-in local CLI/ACP harnesses:** Claude Code, Antigravity CLI (`agy acp`), Codex, OpenCode, Hermes, Pi, and Cursor.
+- **ACP Registry:** browse and install agents with `macrod registry list`, `macrod registry install <agent-id>`, or one-click install in **Settings → Providers** (desktop).
+- **Custom Provider URL + API Key instances:** default to **Claude Code**, switchable to any built-in harness, ACP Registry agent, or custom ACP command, and power both coding-agent sessions (`GET /runtime/providers`) and built-in Workspace AI (`@Macro` chat, inline AI, database AI, agent sessions) via `<slug>/<model-id>`.
+- **Local environment variables:** set `PROVIDER_CONFIG_ENCRYPTION_KEY` (shared between `authentication_service` and `agent_harness_service`) for local AES-256-GCM secret encryption without AWS KMS, and `PROVIDER_CONFIG_ALLOW_PRIVATE_HOSTS=true` to reach loopback/LAN endpoints (e.g. Ollama). See [Running locally](development/running-locally.md#integration-secrets).
