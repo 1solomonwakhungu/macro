@@ -9,11 +9,11 @@ of the agent runs on it instead of Macro's allowance. See the crate doc in
 
 ## Start here
 
-- `src/domain/service.rs`: the policy — which agents take a key, the paid-plan
+- `src/domain/service.rs`: the policy — which agents take a key, the `KeyPlans`
   check on save and on every turn, and `AgentKeys` for the chat runtime.
 - `src/domain/funding.rs`: `SessionFunding`, the only place that decides
-  whether agent session work runs on the agent's key or is admitted against
-  the owner's allowance: `admit` (harness: opening a session, accepting a
+  whether agent session work runs on the agent's key or is admitted through
+  `AiAdmissionService`: `admit` (harness: opening a session, accepting a
   turn), `fund_turn` (in-memory runtime: each turn, and its summaries), and
   `key_provider` (the models a session offers). A turn needs the
   `TurnFunding` only `fund_turn` makes.
@@ -21,7 +21,8 @@ of the agent runs on it instead of Macro's allowance. See the crate doc in
   `KeyedAgent` (the agent a caller authorized).
 - `src/outbound/pg.rs`: `agent_api_keys`, joined to `bots` and
   `agent_configs` so a turn sees the agent as configured now.
-- `src/outbound/plans.rs`: `KeyPlans` over ai_billing's entitlements.
+- `src/outbound/plans.rs`: `AllowAllKeyPlans` — permits every user to save and
+  use agent API keys without a paid-plan gate.
 
 ## Scope
 

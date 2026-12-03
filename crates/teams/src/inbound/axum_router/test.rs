@@ -19,8 +19,7 @@ use entity_access::domain::{
 };
 use macro_authorization::{
     INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER, InternalIdentityClaims,
-    MacroAuthorizationError, MacroAuthorizationRejection, MacroAuthorizationService,
-    MacroAuthorizationState,
+    MacroAuthorizationError, MacroAuthorizationService, MacroAuthorizationState,
 };
 use macro_user_id::{
     email::Email,
@@ -36,28 +35,20 @@ use tower::ServiceExt;
 
 use crate::domain::{
     model::{
-        CreateTeamError, CustomerError, DeleteTeamError, InviteUsersToTeamError,
-        JoinTeamByInviteLinkError, JoinTeamByInviteLinkOutcome, JoinTeamDirectlyError,
-        JoinTeamError, ManageTeamInviteLinkError, PatchTeamCrmSettingsResponse, PatchTeamRequest,
-        RemoveTeamInviteError, RemoveUserFromTeamError, RestorePermissionsForTeamMembersError,
-        RevokePermissionsForTeamMembersError, SeatPlan, SetTeamMemberPlanError, Team, TeamError,
-        TeamInvite, TeamInviteDetails, TeamInviteLinkTeam, TeamInviteLinkToken, TeamMember,
-        TeamWithMembers, ToggleAutoJoinDomainError,
+        CreateTeamError, DeleteTeamError, InviteUsersToTeamError, JoinTeamByInviteLinkError,
+        JoinTeamByInviteLinkOutcome, JoinTeamDirectlyError, JoinTeamError,
+        ManageTeamInviteLinkError, PatchTeamCrmSettingsResponse, PatchTeamRequest,
+        RemoveTeamInviteError, RemoveUserFromTeamError, Team, TeamError, TeamInvite,
+        TeamInviteDetails, TeamInviteLinkTeam, TeamInviteLinkToken, TeamMember, TeamWithMembers,
+        ToggleAutoJoinDomainError,
     },
     owned_entity_cleanup::OwnedEntityCleanupError,
     team_repo::{TeamInviteLinkService, TeamService},
 };
 
-use super::{
-    TeamRouterState, invite_to_team::InviteToTeamError, premium_user::PremiumUserRejection,
-    teams_router,
-};
+use super::{TeamRouterState, invite_to_team::InviteToTeamError, teams_router};
 
-const CUSTOMER_ERROR_SENTINEL: &str = "sentinel customer repository failure";
-
-fn customer_error() -> CustomerError {
-    CustomerError::StorageLayerError(anyhow::anyhow!(CUSTOMER_ERROR_SENTINEL))
-}
+const STORAGE_ERROR_SENTINEL: &str = "sentinel storage failure";
 
 async fn response_parts(error: impl IntoResponse) -> (StatusCode, String, Value) {
     let response = error.into_response();
@@ -70,15 +61,6 @@ async fn response_parts(error: impl IntoResponse) -> (StatusCode, String, Value)
         serde_json::from_slice(&body).expect("error response body should contain valid JSON");
 
     (status, body_text, body_json)
-}
-
-async fn assert_customer_error_is_obfuscated(error: impl IntoResponse) {
-    let (status, body_text, body_json) = response_parts(error).await;
-
-    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(body_text, r#"{"message":"internal server error"}"#);
-    assert_eq!(body_json, json!({ "message": "internal server error" }));
-    assert!(!body_text.contains(CUSTOMER_ERROR_SENTINEL));
 }
 
 #[tokio::test]
@@ -102,7 +84,7 @@ async fn invite_link_errors_map_to_their_statuses() {
         ),
         (
             JoinTeamByInviteLinkError::JoinError(JoinTeamDirectlyError::JoinTeamError(
-                JoinTeamError::CustomerError(customer_error()),
+                JoinTeamError::StorageLayerError(anyhow::anyhow!(STORAGE_ERROR_SENTINEL)),
             ))
             .into_response(),
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -110,15 +92,6 @@ async fn invite_link_errors_map_to_their_statuses() {
     ] {
         assert_eq!(error.status(), status);
     }
-    assert_customer_error_is_obfuscated(JoinTeamByInviteLinkError::JoinError(
-        JoinTeamDirectlyError::JoinTeamError(JoinTeamError::CustomerError(customer_error())),
-    ))
-    .await;
-}
-
-#[tokio::test]
-async fn delete_team_customer_error_response_is_obfuscated() {
-    assert_customer_error_is_obfuscated(DeleteTeamError::CustomerError(customer_error())).await;
 }
 
 #[tokio::test]
@@ -135,39 +108,6 @@ async fn delete_team_cleanup_error_says_the_team_survived_without_details() {
         body_text,
         r#"{"message":"unable to delete the team's content; the team was not deleted"}"#
     );
-}
-
-#[tokio::test]
-async fn invite_users_to_team_customer_error_response_is_obfuscated() {
-    assert_customer_error_is_obfuscated(InviteUsersToTeamError::CustomerError(customer_error()))
-        .await;
-}
-
-#[tokio::test]
-async fn invite_to_team_customer_error_response_is_obfuscated_but_display_retains_details() {
-    let error = InviteToTeamError::InviteUsersToTeamError(InviteUsersToTeamError::CustomerError(
-        customer_error(),
-    ));
-
-    assert!(error.to_string().contains(CUSTOMER_ERROR_SENTINEL));
-    assert_customer_error_is_obfuscated(error).await;
-}
-
-#[tokio::test]
-async fn join_team_customer_error_response_is_obfuscated() {
-    assert_customer_error_is_obfuscated(JoinTeamError::CustomerError(customer_error())).await;
-}
-
-#[tokio::test]
-async fn remove_team_invite_customer_error_response_is_obfuscated() {
-    assert_customer_error_is_obfuscated(RemoveTeamInviteError::CustomerError(customer_error()))
-        .await;
-}
-
-#[tokio::test]
-async fn remove_user_from_team_customer_error_response_is_obfuscated() {
-    assert_customer_error_is_obfuscated(RemoveUserFromTeamError::CustomerError(customer_error()))
-        .await;
 }
 
 #[tokio::test]
@@ -198,20 +138,6 @@ async fn remove_team_invite_not_found_response_is_preserved() {
 
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body_text, r#"{"message":"team invite does not exist"}"#);
-}
-
-#[tokio::test]
-async fn remove_user_from_team_open_seat_release_error_stays_generic() {
-    let error = RemoveUserFromTeamError::OpenSeatRelease(Box::new(std::io::Error::other(
-        "open seat release failed",
-    )));
-    let (status, body_text, _) = response_parts(error).await;
-
-    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(
-        body_text,
-        r#"{"message":"unable to remove user from team"}"#
-    );
 }
 
 #[tokio::test]
@@ -255,7 +181,7 @@ async fn toggle_auto_join_domain_generic_domain_response_is_bad_request() {
 #[tokio::test]
 async fn toggle_auto_join_domain_storage_error_response_is_obfuscated() {
     let (status, body_text, body_json) = response_parts(ToggleAutoJoinDomainError::TeamError(
-        TeamError::StorageLayerError(anyhow::anyhow!(CUSTOMER_ERROR_SENTINEL)),
+        TeamError::StorageLayerError(anyhow::anyhow!(STORAGE_ERROR_SENTINEL)),
     ))
     .await;
 
@@ -328,17 +254,9 @@ impl TeamService for FakeTeamService {
         &self,
         _user_id: &MacroUserIdStr<'_>,
         _team_name: &str,
-        _subscription_id: Option<&stripe::SubscriptionId>,
         _allow_domain_join: bool,
     ) -> Result<Team, CreateTeamError> {
         panic!("unexpected create_team call")
-    }
-
-    async fn is_user_premium(
-        &self,
-        _user_id: &MacroUserIdStr<'_>,
-    ) -> Result<Option<stripe::SubscriptionId>, TeamError> {
-        panic!("unexpected is_user_premium call")
     }
 
     async fn invite_users_to_team(
@@ -400,44 +318,6 @@ impl TeamService for FakeTeamService {
         panic!("unexpected join_team call")
     }
 
-    async fn revoke_permissions_for_team_members(
-        &self,
-        _team_id: &uuid::Uuid,
-    ) -> Result<(), RevokePermissionsForTeamMembersError> {
-        panic!("unexpected revoke_permissions_for_team_members call")
-    }
-
-    async fn restore_permissions_for_team_members(
-        &self,
-        _team_id: &uuid::Uuid,
-        _started: Option<crate::domain::open_seat_release::SubscriptionStart>,
-    ) -> Result<(), RestorePermissionsForTeamMembersError> {
-        panic!("unexpected restore_permissions_for_team_members call")
-    }
-
-    async fn team_subscription_id(
-        &self,
-        _team_id: &uuid::Uuid,
-    ) -> Result<Option<stripe::SubscriptionId>, TeamError> {
-        panic!("unexpected team_subscription_id call")
-    }
-
-    async fn patch_team_subscription_id(
-        &self,
-        _team_id: &uuid::Uuid,
-        _subscription_id: &stripe::SubscriptionId,
-    ) -> Result<(), TeamError> {
-        panic!("unexpected patch_team_subscription_id call")
-    }
-
-    async fn patch_team_payment_status(
-        &self,
-        _team_id: &uuid::Uuid,
-        _paying: bool,
-    ) -> Result<(), TeamError> {
-        panic!("unexpected patch_team_payment_status call")
-    }
-
     async fn get_team(
         &self,
         _entity_access_receipt: EntityAccessReceipt<entity_access::domain::models::MemberTeamRole>,
@@ -488,30 +368,6 @@ impl TeamService for FakeTeamService {
         _req: &PatchTeamRequest,
     ) -> Result<(), TeamError> {
         panic!("unexpected patch_team call")
-    }
-
-    async fn set_team_member_plan(
-        &self,
-        _entity_access_receipt: EntityAccessReceipt<AdminTeamRole>,
-        _user_id: &MacroUserIdStr<'_>,
-        _plan: SeatPlan,
-    ) -> Result<TeamMember<'static>, SetTeamMemberPlanError> {
-        panic!("unexpected set_team_member_plan call")
-    }
-
-    async fn team_bills_per_seat(&self, _team_id: &uuid::Uuid) -> Result<bool, TeamError> {
-        panic!("unexpected team_bills_per_seat call")
-    }
-
-    async fn billable_seat_count(&self, _team_id: &uuid::Uuid) -> Result<u64, TeamError> {
-        panic!("unexpected billable_seat_count call")
-    }
-
-    async fn restore_member_seat_roles(
-        &self,
-        _user_id: &MacroUserIdStr<'_>,
-    ) -> Result<(), crate::domain::model::RestorePermissionsForTeamMembersError> {
-        panic!("unexpected restore_member_seat_roles call")
     }
 
     async fn get_team_user_permissions(
@@ -913,18 +769,6 @@ async fn teams_router_uses_entity_access_team_receipts() {
     assert!(member_service.team_receipt_calls().is_empty());
 }
 
-#[tokio::test]
-async fn premium_user_authorization_rejection_preserves_response() {
-    let rejection = PremiumUserRejection::Authorization(MacroAuthorizationRejection {
-        status: StatusCode::FORBIDDEN,
-        message: "authorization denied".into(),
-    });
-    let (status, body, _) = response_parts(rejection).await;
-
-    assert_eq!(status, StatusCode::FORBIDDEN);
-    assert_eq!(body, r#"{"message":"authorization denied"}"#);
-}
-
 const OTHER_TEAM_ID: uuid::Uuid = uuid::Uuid::from_u128(43);
 const NOT_CURRENT_TEAM_BODY: &str =
     r#"{"message":"the requested team is not the caller's current team"}"#;
@@ -1061,7 +905,7 @@ async fn a_program_cannot_invite_or_change_who_is_on_the_team() {
         ("an owner-identity routine run", "routine", false),
         ("the code-mode runtime", "valid", true),
     ] {
-        let routes: [(&str, &str, &str); 6] = [
+        let routes: [(&str, &str, &str); 5] = [
             (
                 "POST",
                 "/invite",
@@ -1069,11 +913,6 @@ async fn a_program_cannot_invite_or_change_who_is_on_the_team() {
             ),
             ("POST", "/invite-link", ""),
             ("PATCH", "/", r#"{"name": "Renamed"}"#),
-            (
-                "PATCH",
-                "/members/macro%7Cother%40example.com/plan",
-                r#"{"plan": "max"}"#,
-            ),
             ("POST", "/auto-join-domain/toggle", ""),
             ("POST", "/non-admin-invites/toggle", ""),
         ];

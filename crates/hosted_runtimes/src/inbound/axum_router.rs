@@ -27,24 +27,22 @@ use crate::domain::ids::ComputerId;
 use crate::domain::models::{
     ComputerOffer, ComputerStatus, Purchase, PurchaseKey, PurchaseRefusalCode, PurchaseRequest,
 };
-use crate::domain::ports::{
-    ComputerRepo, FleetAttachmentSource, PaidPlan, PaidPlanError, UsageHistory,
-};
+use crate::domain::ports::{ComputerRepo, FleetAttachmentSource, UsageHistory};
 use crate::domain::service::{Clock, ComputerError, ComputerService};
 use crate::domain::usage::ComputerUsage;
 
 /// Router state: the computer service plus what team access checks need.
-pub struct ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment> {
+pub struct ComputerRouterState<Repo, Time, EntityAccess, Auth, Attachment> {
     /// Computer use cases.
-    pub service: Arc<ComputerService<Repo, Plan, Time, Attachment>>,
+    pub service: Arc<ComputerService<Repo, Time, Attachment>>,
     /// Team access receipt provider.
     pub entity_access_service: Arc<EntityAccess>,
     /// Authentication services for route extractors.
     pub authorization_state: MacroAuthorizationState<Auth>,
 }
 
-impl<Repo, Plan, Time, EntityAccess, Auth, Attachment> Clone
-    for ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>
+impl<Repo, Time, EntityAccess, Auth, Attachment> Clone
+    for ComputerRouterState<Repo, Time, EntityAccess, Auth, Attachment>
 {
     fn clone(&self) -> Self {
         Self {
@@ -55,35 +53,29 @@ impl<Repo, Plan, Time, EntityAccess, Auth, Attachment> Clone
     }
 }
 
-impl<Repo, Plan, Time, EntityAccess, Auth, Attachment>
-    FromRef<ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>>
-    for Arc<EntityAccess>
+impl<Repo, Time, EntityAccess, Auth, Attachment>
+    FromRef<ComputerRouterState<Repo, Time, EntityAccess, Auth, Attachment>> for Arc<EntityAccess>
 {
-    fn from_ref(
-        state: &ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>,
-    ) -> Self {
+    fn from_ref(state: &ComputerRouterState<Repo, Time, EntityAccess, Auth, Attachment>) -> Self {
         state.entity_access_service.clone()
     }
 }
 
-impl<Repo, Plan, Time, EntityAccess, Auth, Attachment>
-    FromRef<ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>>
+impl<Repo, Time, EntityAccess, Auth, Attachment>
+    FromRef<ComputerRouterState<Repo, Time, EntityAccess, Auth, Attachment>>
     for MacroAuthorizationState<Auth>
 {
-    fn from_ref(
-        state: &ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>,
-    ) -> Self {
+    fn from_ref(state: &ComputerRouterState<Repo, Time, EntityAccess, Auth, Attachment>) -> Self {
         state.authorization_state.clone()
     }
 }
 
 /// Team routes, to merge at the service root.
-pub fn team_router<Repo, Plan, Time, EntityAccess, Auth, Attachment, S>(
-    state: ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>,
+pub fn team_router<Repo, Time, EntityAccess, Auth, Attachment, S>(
+    state: ComputerRouterState<Repo, Time, EntityAccess, Auth, Attachment>,
 ) -> Router<S>
 where
     Repo: ComputerRepo + UsageHistory,
-    Plan: PaidPlan,
     Time: Clock,
     EntityAccess: EntityAccessService,
     Auth: MacroAuthorizationService,
@@ -93,36 +85,36 @@ where
     Router::new()
         .route(
             "/team/computers",
-            get(list::<Repo, Plan, Time, EntityAccess, Auth, Attachment>)
-                .post(purchase::<Repo, Plan, Time, EntityAccess, Auth, Attachment>),
+            get(list::<Repo, Time, EntityAccess, Auth, Attachment>)
+                .post(purchase::<Repo, Time, EntityAccess, Auth, Attachment>),
         )
         .route(
             "/team/computers/usage",
-            get(usage::<Repo, Plan, Time, EntityAccess, Auth, Attachment>),
+            get(usage::<Repo, Time, EntityAccess, Auth, Attachment>),
         )
         .route(
             "/team/computers/offer",
-            get(offer::<Repo, Plan, Time, EntityAccess, Auth, Attachment>),
+            get(offer::<Repo, Time, EntityAccess, Auth, Attachment>),
         )
         .route(
             "/team/computers/rollout",
-            get(rollout::<Repo, Plan, Time, EntityAccess, Auth, Attachment>),
+            get(rollout::<Repo, Time, EntityAccess, Auth, Attachment>),
         )
         .route(
             "/team/computers/{computer_id}/power",
-            post(power::<Repo, Plan, Time, EntityAccess, Auth, Attachment>),
+            post(power::<Repo, Time, EntityAccess, Auth, Attachment>),
         )
         .route(
             "/team/computers/{computer_id}/retry",
-            post(retry::<Repo, Plan, Time, EntityAccess, Auth, Attachment>),
+            post(retry::<Repo, Time, EntityAccess, Auth, Attachment>),
         )
         .route(
             "/team/computers/{computer_id}/setup-complete",
-            post(complete_setup::<Repo, Plan, Time, EntityAccess, Auth, Attachment>),
+            post(complete_setup::<Repo, Time, EntityAccess, Auth, Attachment>),
         )
         .route(
             "/team/computers/{computer_id}/release",
-            post(release::<Repo, Plan, Time, EntityAccess, Auth, Attachment>),
+            post(release::<Repo, Time, EntityAccess, Auth, Attachment>),
         )
         .with_state(state)
 }
@@ -159,14 +151,13 @@ fn user_id<T: RequiredPermission>(
 #[tracing::instrument(skip_all, err)]
 pub async fn list<
     Repo: ComputerRepo,
-    Plan: PaidPlan,
     Time: Clock,
     EntityAccess: EntityAccessService,
     Auth: MacroAuthorizationService,
     Attachment: FleetAttachmentSource,
 >(
     access: MacroUserTeamExtractorV2<MemberTeamRole, EntityAccess, Auth>,
-    State(state): State<ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>>,
+    State(state): State<ComputerRouterState<Repo, Time, EntityAccess, Auth, Attachment>>,
 ) -> Result<Json<Vec<ComputerStatus>>, ComputersHttpError> {
     let team_id = team_id(&access.entity_access_receipt)?;
     Ok(Json(state.service.list(team_id).await?))
@@ -187,21 +178,19 @@ pub async fn list<
 #[tracing::instrument(skip_all, err)]
 pub async fn usage<
     Repo: ComputerRepo + UsageHistory,
-    Plan: PaidPlan,
     Time: Clock,
     EntityAccess: EntityAccessService,
     Auth: MacroAuthorizationService,
     Attachment: FleetAttachmentSource,
 >(
     access: MacroUserTeamExtractorV2<MemberTeamRole, EntityAccess, Auth>,
-    State(state): State<ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>>,
+    State(state): State<ComputerRouterState<Repo, Time, EntityAccess, Auth, Attachment>>,
 ) -> Result<Json<Vec<ComputerUsage>>, ComputersHttpError> {
     let team_id = team_id(&access.entity_access_receipt)?;
     Ok(Json(state.service.usage(team_id).await?))
 }
 
-/// The computer on sale, with its specs and availability. Refused for a
-/// team on a trial.
+/// The computer on sale, with its specs and availability.
 #[utoipa::path(
     get,
     path = "/team/computers/offer",
@@ -218,14 +207,13 @@ pub async fn usage<
 #[tracing::instrument(skip_all, err)]
 pub async fn offer<
     Repo: ComputerRepo,
-    Plan: PaidPlan,
     Time: Clock,
     EntityAccess: EntityAccessService,
     Auth: MacroAuthorizationService,
     Attachment: FleetAttachmentSource,
 >(
     access: MacroUserTeamExtractorV2<MemberTeamRole, EntityAccess, Auth>,
-    State(state): State<ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>>,
+    State(state): State<ComputerRouterState<Repo, Time, EntityAccess, Auth, Attachment>>,
 ) -> Result<Json<ComputerOffer>, ComputersHttpError> {
     let receipt = &access.entity_access_receipt;
     Ok(Json(
@@ -255,14 +243,13 @@ pub struct ComputerRollout {
 #[tracing::instrument(skip_all, err)]
 pub async fn rollout<
     Repo: ComputerRepo,
-    Plan: PaidPlan,
     Time: Clock,
     EntityAccess: EntityAccessService,
     Auth: MacroAuthorizationService,
     Attachment: FleetAttachmentSource,
 >(
     access: MacroUserTeamExtractorV2<MemberTeamRole, EntityAccess, Auth>,
-    State(state): State<ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>>,
+    State(state): State<ComputerRouterState<Repo, Time, EntityAccess, Auth, Attachment>>,
 ) -> Result<Json<ComputerRollout>, ComputersHttpError> {
     let user = user_id(&access.entity_access_receipt)?;
     Ok(Json(ComputerRollout {
@@ -326,8 +313,7 @@ impl From<Purchase> for Purchased {
     }
 }
 
-/// Buy a computer for the team. Computers are free, for teams on a paid
-/// plan. 202 means it is reserved and being made.
+/// Provision a computer for the team. 202 means it is reserved and being made.
 #[utoipa::path(
     post,
     path = "/team/computers",
@@ -338,21 +324,20 @@ impl From<Purchase> for Purchased {
         (status = 202, body = Purchased),
         (status = 403, body = ErrorResponse),
         (status = 409, body = ErrorResponse),
-        (status = 422, body = ErrorResponse, description = "The team has no subscription"),
+        (status = 422, body = ErrorResponse),
         (status = 503, body = ErrorResponse),
     ),
 )]
 #[tracing::instrument(skip_all, err)]
 pub async fn purchase<
     Repo: ComputerRepo,
-    Plan: PaidPlan,
     Time: Clock,
     EntityAccess: EntityAccessService,
     Auth: MacroAuthorizationService,
     Attachment: FleetAttachmentSource,
 >(
     access: MacroUserTeamExtractorV2<AdminTeamRole, EntityAccess, Auth>,
-    State(state): State<ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>>,
+    State(state): State<ComputerRouterState<Repo, Time, EntityAccess, Auth, Attachment>>,
     Json(body): Json<PurchaseBody>,
 ) -> Result<Purchased, ComputersHttpError> {
     let receipt = &access.entity_access_receipt;
@@ -388,14 +373,13 @@ pub struct PowerBody {
 #[tracing::instrument(skip_all, fields(computer_id = %computer_id), err)]
 pub async fn power<
     Repo: ComputerRepo,
-    Plan: PaidPlan,
     Time: Clock,
     EntityAccess: EntityAccessService,
     Auth: MacroAuthorizationService,
     Attachment: FleetAttachmentSource,
 >(
     access: MacroUserTeamExtractorV2<AdminTeamRole, EntityAccess, Auth>,
-    State(state): State<ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>>,
+    State(state): State<ComputerRouterState<Repo, Time, EntityAccess, Auth, Attachment>>,
     Path(computer_id): Path<ComputerId>,
     Json(body): Json<PowerBody>,
 ) -> Result<Json<ComputerStatus>, ComputersHttpError> {
@@ -423,14 +407,13 @@ pub async fn power<
 #[tracing::instrument(skip_all, fields(computer_id = %computer_id), err)]
 pub async fn retry<
     Repo: ComputerRepo,
-    Plan: PaidPlan,
     Time: Clock,
     EntityAccess: EntityAccessService,
     Auth: MacroAuthorizationService,
     Attachment: FleetAttachmentSource,
 >(
     access: MacroUserTeamExtractorV2<AdminTeamRole, EntityAccess, Auth>,
-    State(state): State<ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>>,
+    State(state): State<ComputerRouterState<Repo, Time, EntityAccess, Auth, Attachment>>,
     Path(computer_id): Path<ComputerId>,
 ) -> Result<Json<ComputerStatus>, ComputersHttpError> {
     let team_id = team_id(&access.entity_access_receipt)?;
@@ -453,14 +436,13 @@ pub async fn retry<
 #[tracing::instrument(skip_all, fields(computer_id = %computer_id), err)]
 pub async fn complete_setup<
     Repo: ComputerRepo,
-    Plan: PaidPlan,
     Time: Clock,
     EntityAccess: EntityAccessService,
     Auth: MacroAuthorizationService,
     Attachment: FleetAttachmentSource,
 >(
     access: MacroUserTeamExtractorV2<AdminTeamRole, EntityAccess, Auth>,
-    State(state): State<ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>>,
+    State(state): State<ComputerRouterState<Repo, Time, EntityAccess, Auth, Attachment>>,
     Path(computer_id): Path<ComputerId>,
 ) -> Result<Json<ComputerStatus>, ComputersHttpError> {
     let team_id = team_id(&access.entity_access_receipt)?;
@@ -492,14 +474,13 @@ pub struct ReleaseBody {
 #[tracing::instrument(skip_all, fields(computer_id = %computer_id), err)]
 pub async fn release<
     Repo: ComputerRepo,
-    Plan: PaidPlan,
     Time: Clock,
     EntityAccess: EntityAccessService,
     Auth: MacroAuthorizationService,
     Attachment: FleetAttachmentSource,
 >(
     access: MacroUserTeamExtractorV2<AdminTeamRole, EntityAccess, Auth>,
-    State(state): State<ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>>,
+    State(state): State<ComputerRouterState<Repo, Time, EntityAccess, Auth, Attachment>>,
     Path(computer_id): Path<ComputerId>,
     Json(body): Json<ReleaseBody>,
 ) -> Result<Json<ComputerStatus>, ComputersHttpError> {
@@ -542,11 +523,6 @@ impl IntoResponse for ComputersHttpError {
             ComputerError::BadRequest(_)
             | ComputerError::ConfirmationMismatch
             | ComputerError::InvalidName(_) => StatusCode::BAD_REQUEST,
-            ComputerError::PaidPlan(PaidPlanError::NoSubscription) => {
-                StatusCode::UNPROCESSABLE_ENTITY
-            }
-            ComputerError::PaidPlan(PaidPlanError::TeamOnTrial) => StatusCode::FORBIDDEN,
-            ComputerError::PaidPlan(PaidPlanError::Provider(_)) => StatusCode::BAD_GATEWAY,
             ComputerError::Internal(report) => {
                 tracing::error!(error = ?report, "computer request failed");
                 StatusCode::INTERNAL_SERVER_ERROR
@@ -557,9 +533,6 @@ impl IntoResponse for ComputersHttpError {
             other => other.to_string(),
         };
         let code = match &self.0 {
-            ComputerError::PaidPlan(PaidPlanError::TeamOnTrial) => {
-                Some(PurchaseRefusalCode::TeamOnTrial)
-            }
             ComputerError::SoldOut => Some(PurchaseRefusalCode::NoRoom),
             _ => None,
         };

@@ -186,8 +186,7 @@ async fn send_chat_message_inner(
 
     // The frontend selects the model; a client that has not reloaded since a
     // model retired still sends the old id, which runs on its replacement.
-    // Enforce the user's entitlement here: free users get the free model;
-    // professional users get everything.
+    // All authenticated users may use any model in CHAT_MODELS.
     let model = chat::domain::models::current_model(&request.model).to_owned();
     if !model_access.has_access(&model) {
         return Err(ChatMessageError {

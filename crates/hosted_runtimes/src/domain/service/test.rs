@@ -1,5 +1,4 @@
 use macro_user_id::user_id::MacroUserIdStr;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use uuid::Uuid;
@@ -19,24 +18,6 @@ pub(crate) mod rollout;
 mod runtime_update_downtime;
 mod sold_resources;
 mod status;
-
-/// The team's plan: paid unless `on_trial`.
-#[derive(Default)]
-pub(crate) struct FakePlan {
-    pub on_trial: AtomicBool,
-    /// Teams checked, in order.
-    pub checks: Mutex<Vec<Uuid>>,
-}
-
-impl PaidPlan for FakePlan {
-    async fn require_paid_plan(&self, team_id: Uuid) -> Result<(), PaidPlanError> {
-        self.checks.lock().unwrap().push(team_id);
-        if self.on_trial.load(Ordering::SeqCst) {
-            return Err(PaidPlanError::TeamOnTrial);
-        }
-        Ok(())
-    }
-}
 
 pub(crate) fn admin() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from("macro|admin@example.com".to_owned()).unwrap()
@@ -98,13 +79,9 @@ pub(crate) fn computer(id: ComputerId, phase: Phase) -> Computer {
     }
 }
 
-fn service_with(
-    repo: FakeRepo,
-    plan: FakePlan,
-) -> ComputerService<FakeRepo, FakePlan, FixedClock, StaticFleetAttachment> {
+fn service_with(repo: FakeRepo) -> ComputerService<FakeRepo, FixedClock, StaticFleetAttachment> {
     ComputerService::new(
         repo,
-        plan,
         FixedClock,
         StaticFleetAttachment(FleetAttachment::Attached),
     )
@@ -121,14 +98,11 @@ fn effects_of(repo: &FakeRepo, computer_id: ComputerId) -> Vec<Effect> {
 }
 
 #[tokio::test]
-async fn a_purchase_checks_the_plan_charges_nothing_and_provisions() {
-    let service = service_with(
-        FakeRepo {
-            sold_units: 9,
-            ..FakeRepo::default()
-        },
-        FakePlan::default(),
-    );
+async fn a_purchase_charges_nothing_and_provisions() {
+    let service = service_with(FakeRepo {
+        sold_units: 9,
+        ..FakeRepo::default()
+    });
 
     let purchase = service
         .purchase(PurchaseRequest {
@@ -141,7 +115,6 @@ async fn a_purchase_checks_the_plan_charges_nothing_and_provisions() {
         panic!("expected a ready purchase, got {purchase:?}");
     };
 
-    assert_eq!(*service.plan.checks.lock().unwrap(), vec![TEAM]);
     let stored = service
         .repo
         .get(computer_id)
@@ -166,37 +139,11 @@ async fn a_purchase_checks_the_plan_charges_nothing_and_provisions() {
 }
 
 #[tokio::test]
-async fn a_team_on_a_trial_is_refused_before_anything_is_reserved() {
-    let service = service_with(
-        FakeRepo {
-            sold_units: 9,
-            ..FakeRepo::default()
-        },
-        FakePlan {
-            on_trial: AtomicBool::new(true),
-            ..FakePlan::default()
-        },
-    );
-
-    let refused = service.purchase(standard_purchase("buy-dialog-1")).await;
-
-    assert!(matches!(
-        refused,
-        Err(ComputerError::PaidPlan(PaidPlanError::TeamOnTrial))
-    ));
-    assert_eq!(*service.repo.reserve_calls.lock().unwrap(), 0);
-    assert!(service.list(TEAM).await.unwrap().is_empty());
-}
-
-#[tokio::test]
 async fn a_retried_purchase_with_the_same_key_never_buys_twice() {
-    let service = service_with(
-        FakeRepo {
-            sold_units: 9,
-            ..FakeRepo::default()
-        },
-        FakePlan::default(),
-    );
+    let service = service_with(FakeRepo {
+        sold_units: 9,
+        ..FakeRepo::default()
+    });
 
     let first = service
         .purchase(standard_purchase("buy-dialog-1"))
@@ -213,13 +160,10 @@ async fn a_retried_purchase_with_the_same_key_never_buys_twice() {
 
 #[tokio::test]
 async fn a_used_purchase_key_from_another_team_is_a_conflict() {
-    let service = service_with(
-        FakeRepo {
-            sold_units: 9,
-            ..FakeRepo::default()
-        },
-        FakePlan::default(),
-    );
+    let service = service_with(FakeRepo {
+        sold_units: 9,
+        ..FakeRepo::default()
+    });
     service
         .purchase(standard_purchase("buy-dialog-1"))
         .await
@@ -241,7 +185,7 @@ async fn a_used_purchase_key_from_another_team_is_a_conflict() {
 
 #[tokio::test]
 async fn a_sold_out_computer_reserves_nothing() {
-    let service = service_with(FakeRepo::default(), FakePlan::default());
+    let service = service_with(FakeRepo::default());
 
     let result = service.purchase(standard_purchase("buy-dialog-1")).await;
 
@@ -258,7 +202,6 @@ async fn a_reservation_not_converted_is_purchasing_until_the_confirm_worker_conv
             convert_fails: AtomicBool::new(true),
             ..FakeRepo::default()
         },
-        FakePlan::default(),
         clock.clone(),
         StaticFleetAttachment(FleetAttachment::Attached),
     );
@@ -308,7 +251,7 @@ async fn release_now_needs_the_name_and_destroys_once() {
         .lock()
         .unwrap()
         .insert(computer_id, computer(computer_id, Phase::Running));
-    let service = service_with(repo, FakePlan::default());
+    let service = service_with(repo);
 
     assert!(matches!(
         service.release_now(TEAM, computer_id, "wrong").await,
@@ -341,7 +284,7 @@ async fn deleting_a_team_releases_its_computers_and_drops_its_reservations() {
         .lock()
         .unwrap()
         .insert(computer_id, computer(computer_id, Phase::Running));
-    let service = service_with(repo, FakePlan::default());
+    let service = service_with(repo);
     let Purchase::Confirming(pending) = service
         .purchase(standard_purchase("buy-dialog-1"))
         .await
@@ -376,7 +319,7 @@ async fn retry_a_computer_that_gave_up_restarts_it() {
             },
         ),
     );
-    let service = service_with(repo, FakePlan::default());
+    let service = service_with(repo);
 
     let status = service.retry(TEAM, computer_id).await.unwrap();
 
@@ -401,7 +344,7 @@ async fn retry_a_running_computer_is_rejected_by_the_lifecycle() {
         .lock()
         .unwrap()
         .insert(computer_id, computer(computer_id, Phase::Running));
-    let service = service_with(repo, FakePlan::default());
+    let service = service_with(repo);
 
     let result = service.retry(TEAM, computer_id).await;
 
@@ -420,7 +363,7 @@ async fn other_teams_cannot_see_or_change_a_computer() {
         .lock()
         .unwrap()
         .insert(computer_id, computer(computer_id, Phase::Running));
-    let service = service_with(repo, FakePlan::default());
+    let service = service_with(repo);
     let other = Uuid::from_u128(2);
 
     assert!(matches!(

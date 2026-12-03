@@ -362,17 +362,6 @@ fn provider_calls(stack: &Stack, provider: Provider, address: &str, route: &str)
     }
 }
 
-/// Gives a user the paid plan.
-async fn subscribe(stack: &Stack, user: &User) -> Result<(), Report> {
-    sqlx::query(
-        r#"INSERT INTO "RolesOnUsers" ("userId", "roleId") VALUES ($1, 'professional_subscriber')"#,
-    )
-    .bind(user.macro_id())
-    .execute(stack.db())
-    .await?;
-    Ok(())
-}
-
 /// A linked inbox is listed with its provider and address, reaches
 /// `UP_TO_DATE`, shows the mail the mailbox already held, and has the
 /// provider announce changes (Gmail `users.watch`, a Graph subscription).
@@ -689,30 +678,24 @@ async fn removing_a_large_inbox_purges_it_once_despite_repeated_delete_jobs() ->
     stack.finish().await
 }
 
-/// A user on the free plan connects two inboxes; a third is refused with
-/// 402 and leaves nothing behind, reconnecting one they have is still
-/// allowed, and the paid plan lifts the limit. When this fails, free users
-/// connect unlimited inboxes, or are refused their first or a reconnect.
-async fn free_plan_allows_two_inboxes(provider: Provider) -> Result<(), Report> {
+/// Any user can connect more than two inboxes without a paid subscription,
+/// reconnecting an existing inbox reuses the same link, and a third inbox
+/// syncs mail normally.
+async fn account_can_connect_more_than_two_inboxes(provider: Provider) -> Result<(), Report> {
     let stack = Stack::start().await?;
     let ada = stack.user("ada").await?;
     let (side, third) = ("ada.side@example.com", "ada.third@example.com");
     ada.link(provider, ada.email()).await?;
     let second = ada.link(provider, side).await?;
 
-    let attempt = sign_in(&stack, &ada, provider, third, mail_scopes(provider)).await?;
-    let refused = init(&ada, attempt).await?;
-    assert_eq!(refused.status, 402, "{}", refused.text);
-    assert_eq!(listed_addresses(&ada).await?, [side, ada.email()]);
-    assert_eq!(links_for_address(&stack, third).await?, 0);
-
-    // Consenting again for an inbox they have is not a third inbox.
+    // Consenting again for an inbox they have reuses the existing link.
     let reconnected = ada.start_link(provider, side).await?;
     assert_eq!(reconnected.link_id(), second.link_id());
     assert_eq!(listed_addresses(&ada).await?, [side, ada.email()]);
 
-    subscribe(&stack, &ada).await?;
+    // Connecting a third inbox succeeds without any paid subscription.
     let third_inbox = ada.link(provider, third).await?;
+    assert_eq!(links_for_address(&stack, third).await?, 1);
     third_inbox.deliver(&mail("Third inbox"))?;
     third_inbox.wait_for_preview("inbox", "Third inbox").await?;
     assert_eq!(listed_addresses(&ada).await?, [side, third, ada.email()]);
@@ -721,13 +704,13 @@ async fn free_plan_allows_two_inboxes(provider: Provider) -> Result<(), Report> 
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn gmail_free_plan_allows_two_inboxes() -> Result<(), Report> {
-    free_plan_allows_two_inboxes(Provider::Gmail).await
+async fn gmail_account_can_connect_more_than_two_inboxes() -> Result<(), Report> {
+    account_can_connect_more_than_two_inboxes(Provider::Gmail).await
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn outlook_free_plan_allows_two_inboxes() -> Result<(), Report> {
-    free_plan_allows_two_inboxes(Provider::Outlook).await
+async fn outlook_account_can_connect_more_than_two_inboxes() -> Result<(), Report> {
+    account_can_connect_more_than_two_inboxes(Provider::Outlook).await
 }
 
 /// Waits until a user's inbox view holds a thread with this subject.

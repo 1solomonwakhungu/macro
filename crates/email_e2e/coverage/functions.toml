@@ -1143,8 +1143,7 @@ also = [
 [F-173]  # Stop sending to addresses that bounced or complained
 by = ["lambda email_suppression_handler"]
 
-[F-174]  # Enforce the plan's inbox entitlement
-# The refusal is the status of this request, which no condition can say.
+[F-174]  # Allow connecting more than two inboxes without a paid-plan cap
 by = ["http POST /email/init"]
 
 [F-175]  # Feed mail events to activity, routines and suggestions

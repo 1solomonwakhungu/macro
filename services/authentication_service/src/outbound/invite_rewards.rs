@@ -1,95 +1,25 @@
-//! Pays team-invite and referral rewards through AI billing.
+//! No-op invite and referral rewarder (billing credits are disabled).
 
-use std::sync::Arc;
-
-use ai_billing::domain::{
-    CreditGrantRepo, FreeAllowanceBonusRepo, InviteReward, InviteRewardService,
-    ports::EntitlementSource,
-};
 use macro_user_id::user_id::MacroUserIdStr;
 use teams::domain::invite_rewards::{InviteRewardEvent, InviteRewardFuture, InviteRewarder};
 
-/// Books invite and referral rewards with [`InviteRewardService`].
-pub(crate) struct BillingInviteRewards<E, G, B> {
-    service: Arc<InviteRewardService<E, G, B>>,
-}
+/// No-op [`InviteRewarder`] and [`referral::domain::ports::ReferralRewarder`].
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct NoOpInviteRewards;
 
-impl<E, G, B> BillingInviteRewards<E, G, B> {
-    pub(crate) fn new(service: InviteRewardService<E, G, B>) -> Self {
-        Self {
-            service: Arc::new(service),
-        }
+impl InviteRewarder for NoOpInviteRewards {
+    fn reward_inviter(&self, _event: InviteRewardEvent) -> InviteRewardFuture<'_> {
+        Box::pin(async { Ok(()) })
     }
 }
 
-impl<E, G, B> Clone for BillingInviteRewards<E, G, B> {
-    fn clone(&self) -> Self {
-        Self {
-            service: self.service.clone(),
-        }
-    }
-}
-
-impl<E, G, B> std::fmt::Debug for BillingInviteRewards<E, G, B> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("BillingInviteRewards")
-            .finish_non_exhaustive()
-    }
-}
-
-impl<E, G, B> BillingInviteRewards<E, G, B>
-where
-    E: EntitlementSource,
-    G: CreditGrantRepo,
-    B: FreeAllowanceBonusRepo,
-{
-    async fn reward(
-        &self,
-        beneficiary: MacroUserIdStr<'static>,
-        joined: &MacroUserIdStr<'_>,
-        event_key: String,
-        why: &str,
-    ) -> anyhow::Result<()> {
-        let reward = InviteReward {
-            note: format!("{why}: {joined} ({event_key})"),
-            beneficiary,
-            event_key,
-        };
-        self.service
-            .reward(&reward)
-            .await
-            .map_err(|error| anyhow::anyhow!(error))?;
-        Ok(())
-    }
-}
-
-impl<E, G, B> InviteRewarder for BillingInviteRewards<E, G, B>
-where
-    E: EntitlementSource,
-    G: CreditGrantRepo,
-    B: FreeAllowanceBonusRepo,
-{
-    fn reward_inviter(&self, event: InviteRewardEvent) -> InviteRewardFuture<'_> {
-        Box::pin(async move {
-            self.reward(event.inviter, &event.joined, event.event_key, "team join")
-                .await
-        })
-    }
-}
-
-impl<E, G, B> referral::domain::ports::ReferralRewarder for BillingInviteRewards<E, G, B>
-where
-    E: EntitlementSource,
-    G: CreditGrantRepo,
-    B: FreeAllowanceBonusRepo,
-{
+impl referral::domain::ports::ReferralRewarder for NoOpInviteRewards {
     async fn reward_referrer(
         &self,
-        referrer: MacroUserIdStr<'static>,
-        referred: MacroUserIdStr<'static>,
-        event_key: String,
+        _referrer: MacroUserIdStr<'static>,
+        _referred: MacroUserIdStr<'static>,
+        _event_key: String,
     ) -> anyhow::Result<()> {
-        self.reward(referrer, &referred, event_key, "referral signup")
-            .await
+        Ok(())
     }
 }

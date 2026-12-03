@@ -45,18 +45,6 @@ pub type DcsUserPermissionsService =
         roles_and_permissions::outbound::pgpool::MacroDB,
     >;
 
-/// The AI billing gate: reads plan allowances, credits, and overage state.
-/// DCS never charges anyone.
-pub type DcsAiBillingService = ai_billing::domain::BillingServiceImpl<
-    ai_billing::outbound::RolesTeamsEntitlementSource<
-        DcsUserPermissionsService,
-        teams::outbound::team_repo::TeamRepositoryImpl,
-    >,
-    ai_billing::outbound::PgUsageReader,
-    ai_billing::outbound::PgBillingRepo,
-    ai_billing::outbound::HttpPaymentGateway,
->;
-
 /// Type alias for the chat model entitlement extractor wired to DCS services.
 pub type DcsChatModelAccess = chat::inbound::http::extractors::ChatModelAccess<
     DcsAuthorizationService,
@@ -140,8 +128,6 @@ pub struct ApiContext {
     pub user_permissions_service: Arc<DcsUserPermissionsService>,
     /// Whether a team bot with no acting user may own what it creates.
     pub non_user_owners: NonUserOwners,
-    /// Plan allowance gate for AI requests.
-    pub ai_billing: Arc<DcsAiBillingService>,
     /// Shared admission for new AI operations, after authorization.
     pub ai_admission: Arc<dyn ai_billing::AiAdmissionService>,
     /// General named decisions, with admission and metering in the Jev domain.

@@ -26,7 +26,6 @@ async fn preference_changes_wait_for_rollout_without_other_patch_effects() {
     let names = repo.patch_team_name_calls.clone();
     let service = TeamServiceImpl::new(
         repo,
-        MockCustomerRepository::default(),
         RecordingChannelService::default(),
         MockUserRolesAndPermissionsService::default(),
         Arc::new(MockNotificationIngress::new(HashSet::new())),

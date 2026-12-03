@@ -12,7 +12,6 @@ schemars = { workspace = true }
 prompt = { path = "../prompt" }
 strum = { workspace = true }
 
-ai_billing = { path = "../ai_billing" }
 rootcause = { workspace = true }
 agent = { path = "../agent" }
 feature_flags = { path = "../feature_flags" }

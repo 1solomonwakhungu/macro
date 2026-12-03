@@ -24,7 +24,6 @@ fn service(
 ) -> impl TeamService {
     TeamServiceImpl::new(
         team_repository,
-        MockCustomerRepository::default(),
         RecordingChannelService::default(),
         MockUserRolesAndPermissionsService::default(),
         Arc::new(MockNotificationIngress::new(HashSet::new())),
@@ -105,7 +104,6 @@ async fn a_rolled_back_join_names_nobody() {
     let contacts_enqueuer = RecordingContactsEnqueuer::default();
     let service = TeamServiceImpl::new(
         team_repository,
-        MockCustomerRepository::default(),
         RecordingChannelService {
             fail_auto_join: true,
             ..Default::default()
@@ -184,7 +182,6 @@ async fn deleting_a_team_names_every_member_to_every_member() {
     let contacts_enqueuer = RecordingContactsEnqueuer::default();
     let service = TeamServiceImpl::new(
         team_repository,
-        MockCustomerRepository::default(),
         RecordingChannelService::default(),
         MockUserRolesAndPermissionsService::default(),
         Arc::new(MockNotificationIngress::new(HashSet::new())),

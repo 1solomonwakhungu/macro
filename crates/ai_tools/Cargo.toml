@@ -25,7 +25,7 @@ routines = { path = "../routines" }
 macro_auth = { path = "../macro_auth" }
 agent_code_mode = { path = "../agent_code_mode" }
 dynamic_ui = { path = "../dynamic_ui" }
-ai_billing = { path = "../ai_billing", features = ["pg-admission"] }
+ai_billing = { path = "../ai_billing" }
 collab_surface = { path = "../collab_surface", features = ["postgres"] }
 initiative = { path = "../initiative", default-features = false, features = ["postgres", "resources", "toolset"] }
 initiative_description = { path = "../initiative_description" }

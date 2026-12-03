@@ -24,7 +24,7 @@ hibernate). Not shipped; run by hand against bench hosts.
 ## Recipes
 
 - Local stack that can buy: `just run_local --instance <name> --detach`, then
-  `seed.py --stack <name> --state <file>` (Stripe test key only) and
+  `seed.py --stack <name>` and
   `generate_local_e2e_token`; run `flag-stub.py` on the stack's services
   network as `POSTHOG_HOST` with a nonempty `POSTHOG_API_KEY` for auth.
 - Timed e2e: `timed.sh "<ssh to host>" ./e2e.py --stack <name> --token-file
@@ -50,10 +50,6 @@ hibernate). Not shipped; run by hand against bench hosts.
 - The first prompt right after a computer reports ready can be lost (macrod
   opens its trigger stream only after its agent is bound); `e2e.py` resends
   every 5 s and records `first_prompt_lost`.
-- Every purchase and release invoices the team's Stripe test subscription,
-  and Stripe caps invoices per subscription per day: after a few dozen runs
-  purchases stay "purchasing" (429 in auth's log). Seed again with a new
-  `--state` file to move the team to a fresh subscription.
 - Use only test computers and datasets owned by your run; coordinate budgets
   on shared test hosts and hold the timed lock for benchmarks. Never target
   production hosts or data: the scripts create and destroy computers by name

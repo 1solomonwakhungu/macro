@@ -191,7 +191,7 @@ where
         (status = 201, body = ScheduledActionResponse),
         (status = 400, body = String),
         (status = 401, body = String),
-        (status = 402, body = RoutineLimitErrorBody, description = "The owner's plan allows no more active routines"),
+        (status = 422, body = RoutineLimitErrorBody, description = "The active routine safety limit was reached"),
         (status = 403, body = String),
         (status = 404, body = String, description = "The routine is not shared"),
         (status = 500, body = String),

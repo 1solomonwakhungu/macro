@@ -84,9 +84,8 @@ rustix = { workspace = true }
 flate2 = { workspace = true }
 tar = { workspace = true }
 
-# Stripe (agent_session -> ai_billing) reaches native-tls, which is OpenSSL on
-# Linux, and a musl build has no system OpenSSL to link: compile it in.
-# mimalloc is the musl release's allocator (see `src/main.rs`).
+# A musl build has no system OpenSSL to link for crates that reach native-tls:
+# compile it in. mimalloc is the musl release's allocator (see `src/main.rs`).
 [target.'cfg(target_env = "musl")'.dependencies]
 mimalloc = { workspace = true }
 openssl-sys = { workspace = true, features = ["vendored"] }

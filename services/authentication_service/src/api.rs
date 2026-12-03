@@ -39,8 +39,6 @@ mod permissions_extractor;
 mod session;
 pub(crate) mod signup_policy;
 mod user;
-
-pub use user::stripe::StripePrices;
 mod webhooks;
 
 // Misc
@@ -121,7 +119,6 @@ fn computer_router_state(
     state: &ApiContext,
 ) -> hosted_runtimes::inbound::axum_router::ComputerRouterState<
     hosted_runtimes::outbound::pg::PgComputerRepo,
-    crate::outbound::paid_plan::TeamPaidPlan<crate::api::context::TeamsServiceType>,
     hosted_runtimes::domain::service::SystemClock,
     crate::api::context::EntityAccessServiceType,
     crate::api::context::AuthorizationService,
@@ -243,14 +240,6 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
         )
         .nest("/jwt", jwt::router())
         .nest("/session", session::router())
-        .merge(ai_billing::inbound::ai_billing_router(
-            ai_billing::inbound::AiBillingRouterState {
-                service: state.ai_billing_service.clone(),
-                payments: state.ai_payment_gateway.clone(),
-                pricing: state.ai_billing_service.pricing(),
-                authorization_state: state.authorization_state.clone(),
-            },
-        ))
         .merge(mobile_welcome_email::router(state.clone()))
         .nest(
             "/webhooks",

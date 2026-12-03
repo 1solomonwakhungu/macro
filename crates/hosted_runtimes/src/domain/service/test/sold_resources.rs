@@ -11,7 +11,6 @@ async fn catalog_changes_only_apply_to_new_purchases() {
             sold_units: 20,
             ..FakeRepo::default()
         },
-        FakePlan::default(),
         FixedClock,
         StaticFleetAttachment(FleetAttachment::Attached),
     );
@@ -96,12 +95,10 @@ fn the_offer_accessor_returns_the_composed_offer() {
     };
     let service = ComputerService::new(
         FakeRepo::default(),
-        FakePlan::default(),
         FixedClock,
         StaticFleetAttachment(FleetAttachment::Attached),
     )
     .with_offer(entry.clone());
 
     assert_eq!(service.offer(), &entry);
-    assert!(service.plan.checks.lock().unwrap().is_empty());
 }

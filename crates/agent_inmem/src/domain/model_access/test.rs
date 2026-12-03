@@ -1,64 +1,54 @@
 use super::*;
+use chat::domain::models::FREE_MODEL;
+use macro_user_id::user_id::MacroUserIdStr;
+use roles_and_permissions::domain::model::{
+    PermissionId, ProductTier, RoleId, SubscriptionStatus, UserRolesAndPermissionsError,
+};
+use std::collections::HashSet;
 
 #[test]
-fn free_access_is_exact_and_paid_access_preserves_routed_models() {
+fn all_models_are_allowed_without_plan_gating() {
     let models = [
         FREE_MODEL,
         "anthropic/claude-haiku-5-5",
+        "anthropic/claude-sonnet-5-5",
         "fireworks/kimi-k3",
     ];
-    assert_eq!(ModelAccess::Free.models(&models), [FREE_MODEL]);
-    assert_eq!(ModelAccess::Paid.models(&models), models);
-    assert_eq!(ModelAccess::Free.default_model(models[1]), FREE_MODEL);
-    assert_eq!(ModelAccess::Paid.default_model(models[1]), models[1]);
-    assert!(!ModelAccess::Free.allows("gemini-4-hydrogen"));
-    assert!(!ModelAccess::Free.allows("unknown/model"));
+    for access in [ModelAccess::Free, ModelAccess::Paid] {
+        assert_eq!(access.models(&models), models);
+        assert_eq!(access.default_model(models[1]), models[1]);
+        assert!(access.allows("anthropic/claude-opus-5-5"));
+        assert!(access.allows(FREE_MODEL));
+    }
 }
 
 #[test]
 fn a_retired_default_model_opens_on_its_replacement() {
-    assert_eq!(
-        ModelAccess::Paid.default_model("anthropic/claude-haiku-4-5"),
-        "anthropic/claude-haiku-5-5"
-    );
-    assert_eq!(
-        ModelAccess::Paid.default_model("openai/gpt-5.6-mini"),
-        "openai/gpt-6-luna"
-    );
-    assert_eq!(
-        ModelAccess::Free.default_model("anthropic/claude-haiku-4-5"),
-        FREE_MODEL
-    );
-    // A free owner's session saved on Gemini 3.8 Flash keeps running, on the
-    // free model that replaced it.
     for access in [ModelAccess::Free, ModelAccess::Paid] {
+        assert_eq!(
+            access.default_model("anthropic/claude-haiku-4-5"),
+            "anthropic/claude-haiku-5-5"
+        );
+        assert_eq!(
+            access.default_model("openai/gpt-5.6-mini"),
+            "openai/gpt-6-luna"
+        );
         assert_eq!(
             access.default_model("google/gemini-3.8-flash"),
             "google/gemini-4-hydrogen"
         );
     }
-    assert_eq!(FREE_MODEL, "google/gemini-4-hydrogen");
 }
 
-use macro_user_id::user_id::MacroUserIdStr;
-use roles_and_permissions::domain::model::{
-    ProductTier, RoleId, SubscriptionStatus, UserRolesAndPermissionsError,
-};
-use std::collections::HashSet;
-
 #[derive(Clone)]
-struct Permissions(Option<bool>);
+struct Permissions;
 
 impl UserRolesAndPermissionsService for Permissions {
     async fn get_user_permissions(
         &self,
         _: &MacroUserIdStr<'_>,
     ) -> Result<HashSet<PermissionId>, UserRolesAndPermissionsError> {
-        match self.0 {
-            Some(true) => Ok(HashSet::from([PermissionId::ReadProfessionalFeatures])),
-            Some(false) => Ok(HashSet::new()),
-            None => Err(UserRolesAndPermissionsError::UserDoesNotExist),
-        }
+        Ok(HashSet::new())
     }
     async fn get_user_roles(
         &self,
@@ -91,38 +81,23 @@ impl UserRolesAndPermissionsService for Permissions {
 }
 
 #[tokio::test]
-async fn permissions_determine_access_and_lookup_errors_fail_closed() {
-    let owner = Owner::User(MacroUserIdStr::try_from_email("owner@macro.com").unwrap());
-    for (paid, expected) in [(false, ModelAccess::Free), (true, ModelAccess::Paid)] {
-        let policy = PermissionModelAccess::new(Permissions(Some(paid)));
-        assert_eq!(policy.access(&owner).await.unwrap(), expected);
-    }
-    assert!(matches!(
-        PermissionModelAccess::new(Permissions(None))
-            .access(&owner)
-            .await,
-        Err(ModelAccessError::Unavailable)
-    ));
-}
-
-#[tokio::test]
-async fn non_user_owners_cannot_bypass_model_access() {
-    let policy = PermissionModelAccess::new(Permissions(Some(true)));
-    assert!(matches!(
-        policy.access(&Owner::Bot(bot_id::MACRO_NEW_BOT_ID)).await,
-        Err(ModelAccessError::Unavailable)
-    ));
+async fn every_owner_gets_full_model_access() {
+    let policy = PermissionModelAccess::new(Permissions);
+    let user = Owner::User(MacroUserIdStr::try_from_email("owner@macro.com").unwrap());
+    let bot = Owner::Bot(bot_id::MACRO_NEW_BOT_ID);
+    assert_eq!(policy.access(&user).await.unwrap(), ModelAccess::Paid);
+    assert_eq!(policy.access(&bot).await.unwrap(), ModelAccess::Paid);
 }
 
 #[test]
-fn an_agents_key_replaces_the_plan_with_its_providers_models() {
+fn an_agents_key_scopes_models_to_its_provider() {
     let supported = [
         "anthropic/claude-sonnet-5-5",
         "openai/gpt-6-astra",
         FREE_MODEL,
     ];
     let keyed = SessionModels::new(
-        ModelAccess::Free,
+        ModelAccess::Paid,
         Some(agent_api_keys::domain::ModelProvider::Anthropic),
     );
     assert_eq!(keyed.models(&supported), ["anthropic/claude-sonnet-5-5"]);
@@ -130,7 +105,6 @@ fn an_agents_key_replaces_the_plan_with_its_providers_models() {
     assert_eq!(
         keyed.default_model("anthropic/claude-sonnet-5-5", &supported),
         "anthropic/claude-sonnet-5-5",
-        "a free plan does not clamp a model the agent's key pays for"
     );
     assert_eq!(
         keyed.default_model("openai/gpt-6-astra", &supported),
@@ -138,10 +112,10 @@ fn an_agents_key_replaces_the_plan_with_its_providers_models() {
         "a model saved before the key moves to one the key can run"
     );
 
-    let plan = SessionModels::new(ModelAccess::Free, None);
-    assert_eq!(plan.models(&supported), [FREE_MODEL]);
+    let unkeyed = SessionModels::new(ModelAccess::Free, None);
+    assert_eq!(unkeyed.models(&supported), supported);
     assert_eq!(
-        plan.default_model("anthropic/claude-sonnet-5-5", &supported),
-        FREE_MODEL
+        unkeyed.default_model("anthropic/claude-sonnet-5-5", &supported),
+        "anthropic/claude-sonnet-5-5"
     );
 }

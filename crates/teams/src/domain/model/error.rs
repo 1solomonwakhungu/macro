@@ -11,18 +11,9 @@ pub enum TeamError {
     /// Team member was not found
     #[error("Team member not found for team {0}")]
     TeamMemberNotFound(uuid::Uuid),
-    /// The subscription does not exist
-    #[error("No subscription")]
-    NoSubscription,
-    /// The team subscription id is invalid
-    #[error("Invalid subscription id")]
-    InvalidSubscriptionId,
     /// The team invite does not exist
     #[error("The team invite does not exist")]
     TeamInviteDoesNotExist,
-    /// The team is not paying
-    #[error("The team is not paying")]
-    TeamNotPaying,
     /// The team is held by another write (a CRM import) past the lock
     /// timeout; retrying later succeeds.
     #[error("The team is busy; try again shortly")]
@@ -67,9 +58,6 @@ pub enum InviteUsersToTeamError {
     /// Underlying team error
     #[error("Underlying team error {0}")]
     TeamError(#[from] TeamError),
-    /// Underlying customer error
-    #[error("Underlying customer error {0}")]
-    CustomerError(#[from] CustomerError),
     /// Storage layer error
     #[error("Storage layer error {0}")]
     StorageLayerError(#[from] anyhow::Error),
@@ -91,12 +79,6 @@ pub enum RemoveUserFromTeamError {
     /// Team error
     #[error("Team error")]
     TeamError(#[from] TeamError),
-    /// There is no subscription for the team
-    #[error("There is no subscription for the team")]
-    NoSubscription,
-    /// Underlying customer error
-    #[error("Underlying customer error {0}")]
-    CustomerError(#[from] CustomerError),
     /// The user is the owner of the team
     #[error("Cannot remove owner")]
     CannotRemoveOwner,
@@ -106,66 +88,9 @@ pub enum RemoveUserFromTeamError {
     /// Remove roles from user error
     #[error("Remove roles from user error")]
     RemoveRolesFromUserError(#[from] UserRolesAndPermissionsError),
-    /// The removed member's open seat could not be released, and the removal was rolled back.
-    #[error("failed to release the removed member's open seat")]
-    OpenSeatRelease(#[source] Box<dyn std::error::Error + Send + Sync>),
-    /// The member's seat is billed, so it cannot be taken back as an included one.
+    /// The member is not an agent seat and cannot be taken back with the agent-join undo path.
     #[error("The member's seat is not included")]
     SeatNotIncluded,
-}
-
-/// Arguments for creating a subscription
-#[derive(Debug, Clone)]
-pub struct CreateSubscriptionArgs {
-    /// The customer id
-    pub customer_id: stripe::CustomerId,
-    /// The quantity
-    pub quantity: u64,
-    /// The metadata to attach to the subscription
-    pub metadata: Option<HashMap<String, String>>,
-}
-
-/// Errors for customer repository
-#[derive(Debug, thiserror::Error)]
-pub enum CustomerError {
-    /// The subscription is neither active nor trialing
-    #[error("Subscription is not active")]
-    SubscriptionNotActive,
-    /// Invalid promotion code
-    #[error("Invalid promotion code {0}")]
-    InvalidPromotionCode(String),
-    /// No subscription line item matched the configured Stripe price id.
-    #[error("No matching line item")]
-    NoMatchingLineItem,
-    /// The plan has no Stripe price configured.
-    #[error("The {0} plan is not available")]
-    PlanUnavailable(SeatPlan),
-    /// Storage layer error
-    #[error("Storage layer error {0}")]
-    StorageLayerError(#[from] anyhow::Error),
-}
-
-/// Errors for moving a team member between seat plans.
-#[derive(Debug, thiserror::Error)]
-pub enum SetTeamMemberPlanError {
-    /// Seat plans only apply to paying (or enterprise) teams.
-    #[error("The team has no active subscription")]
-    TeamNotPaying,
-    /// Underlying team error
-    #[error("{0}")]
-    TeamError(#[from] TeamError),
-    /// Underlying customer error
-    #[error("{0}")]
-    CustomerError(#[from] CustomerError),
-    /// Usage could not be reset for the upgraded seat.
-    #[error("failed to update seat usage after a plan change")]
-    UsageReset(#[source] Box<dyn std::error::Error + Send + Sync>),
-    /// Roles could not be updated
-    #[error("Roles error: {0}")]
-    RolesError(#[from] UserRolesAndPermissionsError),
-    /// The member's seat is included and never billed, so it has no plan to change.
-    #[error("The member's seat is included and has no paid plan")]
-    SeatIncluded,
 }
 
 /// Errors for removing a team invite
@@ -183,9 +108,6 @@ pub enum RemoveTeamInviteError {
     /// Underlying team error
     #[error("Underlying team error {0}")]
     TeamError(#[from] TeamError),
-    /// Underlying customer error
-    #[error("Underlying customer error {0}")]
-    CustomerError(#[from] CustomerError),
 }
 
 /// Errors for deleting a team
@@ -197,9 +119,6 @@ pub enum DeleteTeamError {
     /// Underlying team error
     #[error("Underlying team error")]
     TeamError(#[from] TeamError),
-    /// Underlying customer error
-    #[error("Underlying customer error {0}")]
-    CustomerError(#[from] CustomerError),
     /// Remove roles from user error
     #[error("Remove roles from user error")]
     RemoveRolesFromUserError(#[from] UserRolesAndPermissionsError),
@@ -231,9 +150,6 @@ pub enum JoinTeamError {
     /// Underlying team error
     #[error("Underlying team error")]
     TeamError(#[from] TeamError),
-    /// Underlying customer error
-    #[error("Underlying customer error {0}")]
-    CustomerError(#[from] CustomerError),
     /// The user was not invited to the team
     #[error("User not invited")]
     UserNotInvited,
@@ -266,52 +182,4 @@ pub enum JoinTeamDirectlyError {
     /// The user is already a member of the team.
     #[error("The user is already a member of the team")]
     AlreadyMember,
-}
-
-/// Errors for revoking permissions for team members
-#[derive(Debug, thiserror::Error)]
-pub enum RevokePermissionsForTeamMembersError {
-    /// Underlying team error
-    #[error("Underlying team error")]
-    TeamError(#[from] TeamError),
-    /// Underlying user roles and permissions error
-    #[error("Underlying user roles and permissions error")]
-    RemoveRolesFromUserError(#[from] UserRolesAndPermissionsError),
-}
-
-/// Error when restoring permissions for team members
-#[derive(Debug, thiserror::Error)]
-pub enum RestorePermissionsForTeamMembersError {
-    /// Provider renewal state could not be read or acknowledged.
-    #[error(transparent)]
-    Customer(#[from] CustomerError),
-    /// Underlying team error
-    #[error("Underlying team error")]
-    TeamError(#[from] TeamError),
-    /// Underlying user roles and permissions error
-    #[error("Underlying user roles and permissions error")]
-    AddRolesToUserError(#[from] UserRolesAndPermissionsError),
-    /// Initial seat upgrade usage could not be reset; retry activation.
-    #[error("failed to reset usage for an activated team seat")]
-    UsageReset(#[source] Box<dyn std::error::Error + Send + Sync>),
-}
-
-/// Error when creating team checkout
-#[derive(Debug, thiserror::Error)]
-pub enum TeamCheckoutError {
-    /// Team already has a plan
-    #[error("Team already has a plan")]
-    TeamAlreadyHasPlanError,
-    /// Missing customer id
-    #[error("User does not have a customer id")]
-    MissingCustomerId,
-    /// Underlying team error
-    #[error("{0}")]
-    TeamError(#[from] TeamError),
-    /// Underlying customer error
-    #[error("{0}")]
-    CustomerError(#[from] CustomerError),
-    /// Customer already has a subscription
-    #[error("User already has an active subscription")]
-    AlreadySubscribed,
 }

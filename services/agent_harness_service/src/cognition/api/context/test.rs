@@ -173,11 +173,9 @@ impl StreamRepo for MockStreamRepo {
 
 pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Arc<ApiContext> {
     let config = Config::new_empty_for_test();
-    let enforcement = config.enable_ai_usage_enforcement;
-    let pricing = config.ai_pricing();
-    let admission =
-        ai_billing::composition::pg_admission_service(pool.clone(), enforcement, pricing);
-    let recorder = ai_usage::pg_recorder_with_enforcement(pool.clone(), enforcement);
+    let admission: Arc<dyn ai_billing::AiAdmissionService> =
+        Arc::new(ai_billing::DisabledAiAdmissionService);
+    let recorder = ai_usage::pg_recorder(pool.clone());
     use aws_sdk_sqs;
     use channels::{
         domain::list_service::ChannelListServiceImpl, outbound::pg_channels_repo::PgChannelsRepo,
@@ -692,12 +690,9 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         tool_service_context.clone(),
     ));
 
-    let usage_service = Arc::new(
-        ai_usage::domain::service::UsageServiceImpl::new(ai_usage::outbound::PgUsageRepo::new(
-            pool.clone(),
-        ))
-        .with_enforcement(enforcement),
-    );
+    let usage_service = Arc::new(ai_usage::domain::service::UsageServiceImpl::new(
+        ai_usage::outbound::PgUsageRepo::new(pool.clone()),
+    ));
 
     let authorization_state =
         MacroAuthorizationState::new(Arc::new(MacroAuthorizationServiceImpl::new(
@@ -735,24 +730,6 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
             ),
         ),
         ai_admission: admission,
-        ai_billing: Arc::new(
-            ai_billing::domain::BillingServiceImpl::new(
-                ai_billing::outbound::RolesTeamsEntitlementSource::new(
-                    (*user_permissions_service).clone(),
-                    teams::outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
-                ),
-                ai_billing::outbound::PgUsageReader::new(pool.clone()),
-                ai_billing::outbound::PgBillingRepo::new(pool.clone(), pricing),
-                ai_billing::outbound::HttpPaymentGateway::new(Arc::new(
-                    authentication_service_client::AuthServiceClient::new(
-                        "testing".to_string(),
-                        "http://127.0.0.1:9".to_string(),
-                    ),
-                )),
-                pricing,
-            )
-            .with_enforcement(enforcement),
-        ),
         user_permissions_service,
         non_user_owners: NonUserOwners::Disabled,
         config: Arc::new(config),

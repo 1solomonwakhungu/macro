@@ -9,7 +9,7 @@ use crate::domain::ids::ComputerId;
 use crate::domain::ports::{ComputerRepo, UsageHistory};
 use crate::domain::usage::{self, ComputerUsage, StoredSample};
 
-impl<Repo, Plan, Time, Attachment> ComputerService<Repo, Plan, Time, Attachment>
+impl<Repo, Time, Attachment> ComputerService<Repo, Time, Attachment>
 where
     Repo: ComputerRepo + UsageHistory,
     Time: Clock,

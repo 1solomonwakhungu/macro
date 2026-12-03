@@ -215,7 +215,7 @@ async fn wrong_actor_and_changed_snapshot_cannot_consume_an_attempt(db: PgPool) 
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn mixed_provider_connection_limit_is_rechecked_without_blocking_reconnect(db: PgPool) {
+async fn accounts_with_multiple_providers_can_connect_additional_inboxes(db: PgPool) {
     let owner = actor(&db, "limit@example.com").await;
     let req = attempt(&db, owner.clone()).await;
     let service = MailboxInitializationService::new(
@@ -228,19 +228,27 @@ async fn mixed_provider_connection_limit_is_rechecked_without_blocking_reconnect
     let reconnect = attempt(&db, owner.clone()).await;
     assert_eq!(service.initialize(reconnect).await.unwrap(), outlook);
     let req = attempt(&db, owner.clone()).await;
+    sqlx::query!(
+        "UPDATE in_progress_user_link SET linked_email = 'third@example.com' WHERE id = $1",
+        req.attempt
+    )
+    .execute(&db)
+    .await
+    .unwrap();
     let mut third = grant(owner.0);
     third.email = "third@example.com".into();
     third.mailbox_id = "third".into();
     let service =
         MailboxInitializationService::new(PgMailboxInitialization(db.clone()), Grants(third));
-    assert!(matches!(
-        service.initialize(req).await,
-        Err(InitializationError::PaymentRequired)
-    ));
+    let third_link = service
+        .initialize(req)
+        .await
+        .expect("connecting a third inbox is permitted without a paid-plan gate");
+    assert_ne!(third_link, outlook);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn gmail_reservation_counts_outlook_and_allows_only_verified_reconnect(db: PgPool) {
+async fn gmail_reservation_permits_additional_inboxes_without_a_plan_gate(db: PgPool) {
     let owner = actor(&db, "gmail-limit@example.com").await;
     for (address, provider) in [
         ("gmail@example.com", "GMAIL"),
@@ -268,7 +276,7 @@ async fn gmail_reservation_counts_outlook_and_allows_only_verified_reconnect(db:
             .unwrap()
     );
     assert!(
-        !admission
+        admission
             .permits_connection(
                 owner.1.clone(),
                 false,
@@ -279,7 +287,7 @@ async fn gmail_reservation_counts_outlook_and_allows_only_verified_reconnect(db:
             .unwrap()
     );
     assert!(
-        !admission
+        admission
             .permits_connection(
                 owner.1.clone(),
                 false,
@@ -290,14 +298,12 @@ async fn gmail_reservation_counts_outlook_and_allows_only_verified_reconnect(db:
             .unwrap()
     );
     let mut tx = db.begin().await.unwrap();
-    assert!(matches!(
-        lock_gmail_connection(&mut tx, owner.1.as_ref(), "third@example.com").await,
-        Err(InitializationError::PaymentRequired)
-    ));
-    assert!(matches!(
-        lock_gmail_connection(&mut tx, owner.1.as_ref(), "outlook@example.com").await,
-        Err(InitializationError::PaymentRequired)
-    ));
+    lock_gmail_connection(&mut tx, owner.1.as_ref(), "third@example.com")
+        .await
+        .unwrap();
+    lock_gmail_connection(&mut tx, owner.1.as_ref(), "outlook@example.com")
+        .await
+        .unwrap();
     lock_gmail_connection(&mut tx, owner.1.as_ref(), "GMAIL@example.com")
         .await
         .unwrap();
@@ -571,7 +577,7 @@ async fn reconnect_deletes_the_superseded_generations_sync_work(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn concurrent_gmail_and_outlook_connections_share_one_remaining_free_slot(db: PgPool) {
+async fn concurrent_gmail_and_outlook_connections_both_succeed_without_a_free_slot_cap(db: PgPool) {
     let owner = actor(&db, "concurrent-limit@example.com").await;
     sqlx::query!("INSERT INTO email_links(id,macro_id,fusionauth_user_id,email_address,provider) VALUES($1,$2,$3,'first@gmail.example','GMAIL')",Uuid::new_v4(),owner.1.as_ref(),owner.0.to_string()).execute(&db).await.unwrap();
     let request = attempt(&db, owner.clone()).await;
@@ -588,11 +594,13 @@ async fn concurrent_gmail_and_outlook_connections_share_one_remaining_free_slot(
         Ok::<_, InitializationError>(id)
     };
     let (gmail, outlook) = tokio::join!(gmail, service.initialize(request));
-    assert_ne!(gmail.is_ok(), outlook.is_ok());
-    let failure = gmail.err().or(outlook.err()).unwrap();
-    assert!(matches!(failure, InitializationError::PaymentRequired));
+    assert!(gmail.is_ok(), "gmail connection should succeed: {gmail:?}");
+    assert!(
+        outlook.is_ok(),
+        "outlook connection should succeed: {outlook:?}"
+    );
     let count=sqlx::query_scalar!("SELECT count(*) FROM email_links l WHERE l.macro_id=$1 OR EXISTS(SELECT 1 FROM macro_user_links a WHERE a.link_id=l.id AND a.primary_macro_id=$1)",owner.1.as_ref()).fetch_one(&db).await.unwrap();
-    assert_eq!(count, Some(2));
+    assert_eq!(count, Some(3));
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

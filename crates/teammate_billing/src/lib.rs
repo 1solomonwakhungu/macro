@@ -4,9 +4,8 @@
 //!
 //! - The Anthropic gateway stamps each of a teammate's model calls on its
 //!   wake, by the server's clock; the runtime marks the wake finished.
-//! - What a teammate costs is not measured here: its model calls are priced
-//!   at API prices in `ai_usage` and charged by `ai_billing`, like any
-//!   seat's.
+//! - What a teammate costs is not measured here: its model calls are recorded
+//!   at API prices in `ai_usage` for observability, without billing gates.
 //!
 //! # Architecture
 //!

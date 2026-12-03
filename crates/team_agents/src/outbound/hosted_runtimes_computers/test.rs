@@ -81,16 +81,6 @@ fn no_room_is_its_own_refusal() {
 }
 
 #[test]
-fn a_team_on_a_trial_is_told_why() {
-    assert!(matches!(
-        purchase_error(ComputerError::PaidPlan(
-            hosted_runtimes::domain::ports::PaidPlanError::TeamOnTrial
-        )),
-        TeamAgentError::ComputerUnavailable(message) if message.contains("trial")
-    ));
-}
-
-#[test]
 fn an_up_computer_waiting_on_its_agent_says_so() {
     assert_eq!(
         computer_state(ComputerStatusKind::Ready, FleetAttachment::Attached, true),

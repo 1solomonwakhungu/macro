@@ -1,5 +1,5 @@
 //! The team-facing computer service: buy, list, power, retry and release.
-//! Computers are free; buying one is for paying teams only ([`PaidPlan`]).
+//! Computers are free and available to every team.
 
 use macro_user_id::user_id::MacroUserIdStr;
 
@@ -12,7 +12,7 @@ use crate::domain::models::{
     Computer, ComputerName, ComputerOffer, ComputerRecord, ComputerStatus, FleetUnavailable,
     HostAllocation, InvalidComputerName, Reservation,
 };
-use crate::domain::ports::{Applied, ComputerRepo, FleetAttachmentSource, PaidPlan, PaidPlanError};
+use crate::domain::ports::{Applied, ComputerRepo, FleetAttachmentSource};
 use crate::domain::runtime_update::RuntimeUpdates;
 use crate::domain::spec::CatalogEntry;
 
@@ -63,9 +63,6 @@ pub enum ComputerError {
     /// Confirmation does not match the computer name.
     #[error("type the computer's name to release it")]
     ConfirmationMismatch,
-    /// The team may not buy a computer, or its plan could not be read.
-    #[error(transparent)]
-    PaidPlan(#[from] PaidPlanError),
     /// An adapter operation failed.
     #[error("internal computer error: {0:?}")]
     Internal(rootcause::Report),
@@ -133,29 +130,26 @@ impl Clock for SystemClock {
 ///
 /// Callers authorize first: team routes require an admin receipt for writes
 /// and a member receipt for reads, and pass the receipt's team id here.
-pub struct ComputerService<Repo, Plan, Time, Attachment> {
+pub struct ComputerService<Repo, Time, Attachment> {
     rollout: crate::domain::rollout::ComputerRollout,
     offer: CatalogEntry,
     repo: Repo,
-    plan: Plan,
     clock: Time,
     attachment: Attachment,
 }
 
-impl<Repo, Plan, Time, Attachment> ComputerService<Repo, Plan, Time, Attachment>
+impl<Repo, Time, Attachment> ComputerService<Repo, Time, Attachment>
 where
     Repo: ComputerRepo,
-    Plan: PaidPlan,
     Time: Clock,
     Attachment: FleetAttachmentSource,
 {
-    /// Compose the repository, the paid-plan check, clock and attachment source.
-    pub fn new(repo: Repo, plan: Plan, clock: Time, attachment: Attachment) -> Self {
+    /// Compose the repository, clock and attachment source.
+    pub fn new(repo: Repo, clock: Time, attachment: Attachment) -> Self {
         Self {
             rollout: Default::default(),
             offer: crate::domain::spec::COMPUTER_SPEC.catalog_entry(),
             repo,
-            plan,
             clock,
             attachment,
         }
@@ -251,17 +245,15 @@ where
         &self.offer
     }
 
-    /// The computer on sale, with whether a host can sell one now. Refused
-    /// for a team that may not buy ([`PaidPlan`]).
+    /// The computer on sale, with whether a host can sell one now.
     #[tracing::instrument(skip(self, user_id), err)]
     pub async fn offer_for(
         &self,
-        team_id: Uuid,
+        _team_id: Uuid,
         user_id: MacroUserIdStr<'static>,
     ) -> Result<ComputerOffer, ComputerError> {
         self.require_rollout(&user_id).await?;
         self.require_attached().await?;
-        self.plan.require_paid_plan(team_id).await?;
         let hosts = self.repo.allocation().await.map_err(internal)?;
         Ok(computer_offer(&self.offer, &hosts))
     }

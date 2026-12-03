@@ -22,7 +22,6 @@ use model_owner::Owner;
 use model_user::Language;
 use models_permissions::share_permission::LinkShare;
 use sqlx::{PgPool, Row};
-use std::str::FromStr;
 
 /// utility fn for queries to create a sqlx err
 fn type_err<E: std::fmt::Display>(e: E) -> sqlx::Error {
@@ -78,7 +77,6 @@ impl TeamRepositoryImpl {
         user_id: &MacroUserIdStr<'_>,
         team_name: &str,
         team_slug: &str,
-        subscription_id: Option<&stripe::SubscriptionId>,
         owner_plan: SeatPlan,
         auto_join_domain: Option<&str>,
     ) -> Result<Team, sqlx::Error> {
@@ -101,8 +99,8 @@ impl TeamRepositoryImpl {
             team_name,
             team_slug,
             user_id.as_ref(),
-            subscription_id.map(|s| s.to_string()),
-            subscription_id.is_some(),
+            Option::<String>::None,
+            false,
             auto_join_domain,
         )
         .try_map(|row| {
@@ -265,124 +263,6 @@ impl TeamRepository for TeamRepositoryImpl {
         Ok(seat_included.unwrap_or(false))
     }
 
-    #[tracing::instrument(skip_all, err)]
-    async fn get_user_billed_seat(
-        &self,
-        user_id: &MacroUserIdStr<'_>,
-    ) -> Result<Option<crate::domain::model::UserTeamSeat>, TeamError> {
-        let seat = sqlx::query!(
-            r#"
-            SELECT tu.plan AS "plan: SeatPlan", t.enterprise
-            FROM team_user tu
-            JOIN team t ON t.id = tu.team_id
-            WHERE tu.user_id = $1
-              AND (t.enterprise OR (t.paying AND t.subscription_id IS NOT NULL))
-            LIMIT 1
-            "#,
-            user_id.as_ref(),
-        )
-        .fetch_optional(&self.pool)
-        .await?;
-
-        Ok(seat.map(|row| crate::domain::model::UserTeamSeat {
-            plan: row.plan,
-            enterprise: row.enterprise,
-        }))
-    }
-
-    #[tracing::instrument(skip(self), err)]
-    async fn get_stripe_customer_id(
-        &self,
-        user_id: &MacroUserIdStr<'_>,
-    ) -> Result<Option<stripe::CustomerId>, TeamError> {
-        let stripe_customer_id = sqlx::query!(
-            r#"
-            SELECT "stripeCustomerId" as "stripe_customer_id?"
-            FROM "User"
-            WHERE id = $1
-        "#,
-            user_id.as_ref()
-        )
-        .map(|row| row.stripe_customer_id)
-        .fetch_one(&self.pool)
-        .await?;
-
-        if let Some(stripe_customer_id) = stripe_customer_id {
-            let stripe_customer_id =
-                stripe::CustomerId::from_str(&stripe_customer_id).map_err(|_| {
-                    TeamError::StorageLayerError(anyhow::anyhow!(
-                        "unable to parse stripe customer id"
-                    ))
-                })?;
-            Ok(Some(stripe_customer_id))
-        } else {
-            Ok(None)
-        }
-    }
-
-    #[tracing::instrument(skip(self), err)]
-    #[allow(clippy::disallowed_methods, reason = "legacy code. fix later")]
-    async fn has_user_trialed(&self, user_id: &MacroUserIdStr<'_>) -> Result<bool, TeamError> {
-        let has_trialed = sqlx::query_scalar::<_, bool>(
-            r#"
-            SELECT mu.has_trialed
-            FROM "User" u
-            INNER JOIN macro_user mu ON mu.id = u.macro_user_id
-            WHERE u.id = $1
-            "#,
-        )
-        .bind(user_id.as_ref())
-        .fetch_one(&self.pool)
-        .await?;
-
-        Ok(has_trialed)
-    }
-
-    #[tracing::instrument(skip(self), err)]
-    async fn get_team_subscription_id(
-        &self,
-        team_id: &uuid::Uuid,
-    ) -> Result<Option<stripe::SubscriptionId>, TeamError> {
-        let team_subscription_id = sqlx::query!(
-            r#"
-            SELECT subscription_id
-            FROM team
-            WHERE id = $1
-        "#,
-            team_id,
-        )
-        .map(|row| row.subscription_id)
-        .fetch_one(&self.pool)
-        .await?;
-
-        let team_subscription_id = if let Some(subscription_id) = team_subscription_id {
-            Some(
-                stripe::SubscriptionId::from_str(&subscription_id)
-                    .map_err(|_| TeamError::InvalidSubscriptionId)?,
-            )
-        } else {
-            None
-        };
-
-        Ok(team_subscription_id)
-    }
-
-    #[tracing::instrument(skip(self), err)]
-    async fn get_team_payment_status(&self, team_id: &uuid::Uuid) -> Result<bool, TeamError> {
-        let paying = sqlx::query_scalar!(
-            r#"
-            SELECT paying
-            FROM team
-            WHERE id = $1
-            "#,
-            team_id,
-        )
-        .fetch_one(&self.pool)
-        .await?;
-
-        Ok(paying)
-    }
-
     #[tracing::instrument(skip(self), err)]
     async fn get_team_enterprise_status(&self, team_id: &uuid::Uuid) -> Result<bool, TeamError> {
         let enterprise = sqlx::query_scalar!(
@@ -427,7 +307,6 @@ impl TeamRepository for TeamRepositoryImpl {
         user_id: &MacroUserIdStr<'_>,
         team_name: &str,
         team_slug: &str,
-        subscription_id: Option<&stripe::SubscriptionId>,
         owner_plan: SeatPlan,
         auto_join_domain: Option<&str>,
     ) -> Result<Team, CreateTeamError> {
@@ -435,16 +314,9 @@ impl TeamRepository for TeamRepositoryImpl {
             return Err(CreateTeamError::InvalidTeamName(team_name.to_string()));
         }
 
-        self.create_team_inner(
-            user_id,
-            team_name,
-            team_slug,
-            subscription_id,
-            owner_plan,
-            auto_join_domain,
-        )
-        .await
-        .map_err(|e| e.into())
+        self.create_team_inner(user_id, team_name, team_slug, owner_plan, auto_join_domain)
+            .await
+            .map_err(|e| e.into())
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -649,9 +521,8 @@ impl TeamRepository for TeamRepositoryImpl {
         // The first reminder goes 3 days after the last email, the second 4
         // days after the first. Invites older than 14 days are left alone, so
         // a deploy never reminds people about invites from long ago. Skips
-        // invites the invitee could not accept (the team stopped paying for
-        // its subscription), already-members, and invites whose sender left
-        // the team, since the email is written in the sender's name.
+        // already-members and invites whose sender left the team, since the
+        // email is written in the sender's name.
         let reminders = sqlx::query!(
             r#"
             WITH due AS (
@@ -663,7 +534,6 @@ impl TeamRepository for TeamRepositoryImpl {
                       (ti.reminders_sent = 0 AND ti.last_sent_at <= NOW() - INTERVAL '3 days')
                       OR (ti.reminders_sent = 1 AND ti.last_sent_at <= NOW() - INTERVAL '4 days')
                   )
-                  AND (t.enterprise OR t.paying OR t.subscription_id IS NULL)
                   AND EXISTS (
                       SELECT 1 FROM team_user tu
                       WHERE tu.team_id = ti.team_id AND tu.user_id = ti.invited_by
@@ -825,52 +695,6 @@ impl TeamRepository for TeamRepositoryImpl {
         }
 
         transaction.commit().await?;
-
-        Ok(())
-    }
-
-    #[tracing::instrument(skip(self), err)]
-    async fn update_team_subscription(
-        &self,
-        team_id: &uuid::Uuid,
-        subscription_id: &stripe::SubscriptionId,
-    ) -> Result<(), TeamError> {
-        sqlx::query!(
-            r#"
-            UPDATE team
-            SET subscription_id = $2
-            WHERE id = $1
-            "#,
-            team_id,
-            subscription_id.to_string(),
-        )
-        .execute(&self.pool)
-        .await?;
-
-        Ok(())
-    }
-
-    #[tracing::instrument(skip(self), err)]
-    async fn update_team_payment_status(
-        &self,
-        team_id: &uuid::Uuid,
-        paying: bool,
-    ) -> Result<(), TeamError> {
-        let result = sqlx::query!(
-            r#"
-            UPDATE team
-            SET paying = $2
-            WHERE id = $1
-            "#,
-            team_id,
-            paying,
-        )
-        .execute(&self.pool)
-        .await?;
-
-        if result.rows_affected() == 0 {
-            return Err(TeamError::TeamDoesNotExist);
-        }
 
         Ok(())
     }
@@ -1250,38 +1074,6 @@ impl TeamRepository for TeamRepositoryImpl {
     }
 
     #[tracing::instrument(skip(self), err)]
-    async fn get_billable_team_members(
-        &self,
-        team_id: &uuid::Uuid,
-    ) -> Result<Vec<TeamMember<'static>>, TeamError> {
-        let rows = sqlx::query!(
-            r#"
-            SELECT user_id,
-                team_role as "team_role!: TeamRole",
-                plan as "plan!: SeatPlan"
-            FROM team_user
-            WHERE team_id = $1 AND NOT seat_included
-            "#,
-            team_id,
-        )
-        .fetch_all(&self.pool)
-        .await?;
-
-        rows.into_iter()
-            .map(|row| {
-                Ok(TeamMember {
-                    user_id: MacroUserIdStr::parse_from_str(&row.user_id)
-                        .map_err(|_| anyhow::anyhow!("unable to parse user id"))?
-                        .into_owned(),
-                    role: row.team_role,
-                    plan: row.plan,
-                    team_id: *team_id,
-                })
-            })
-            .collect()
-    }
-
-    #[tracing::instrument(skip(self), err)]
     async fn bulk_is_member_of_other_team(
         &self,
         ignore_team_ids: non_empty::NonEmpty<&[uuid::Uuid]>,
@@ -1389,7 +1181,6 @@ impl TeamRepository for TeamRepositoryImpl {
         Ok(TeamWithMembers {
             team,
             members,
-            scheduled_seat_plans: None,
             crm_member_access,
         })
     }
@@ -1721,34 +1512,6 @@ impl TeamRepository for TeamRepositoryImpl {
             team_id,
             user_id.as_ref(),
             team_role as _,
-        )
-        .execute(&self.pool)
-        .await?;
-
-        if result.rows_affected() == 0 {
-            return Err(TeamError::TeamMemberNotFound(*team_id));
-        }
-
-        Ok(())
-    }
-
-    #[tracing::instrument(skip(self), err)]
-    async fn patch_team_member_plan(
-        &self,
-        team_id: &uuid::Uuid,
-        user_id: &MacroUserIdStr<'_>,
-        plan: SeatPlan,
-    ) -> Result<(), TeamError> {
-        let result = sqlx::query!(
-            r#"
-            UPDATE team_user
-            SET plan = $3
-            WHERE team_id = $1
-            AND user_id = $2
-            "#,
-            team_id,
-            user_id.as_ref(),
-            plan as _,
         )
         .execute(&self.pool)
         .await?;

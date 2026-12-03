@@ -1229,98 +1229,15 @@ For one chat it opens the same Share dialog (mobile: drawer) as documents:
   change it; someone with inherited owner access gets a "Failed to change team
   access" toast.
 
-## AI usage limits
+## AI usage
 
-Quota admission uses the backend's default-off `ENABLE_AI_USAGE_ENFORCEMENT`
-policy once configured by the host; it is independent of environment. Settlement
-(credit consumption and automatic credit reloads) is gated by the separate
-default-off `ENABLE_AI_USAGE_BILLING` policy, also independent of environment.
-With admission enabled, cognition chat
-and structured completion return 402 for exhausted allowance or 503 with
-`ai_billing_unavailable` when validation is unavailable. Neither starts AI work;
-chat admission also precedes chat/message creation. Existing model and chat
-permission failures take precedence over quota errors. Retry 503 later rather
-than treating it as approval or repeatedly sending the prompt.
+Backend AI admission is always-allow (`ai_billing::DisabledAiAdmissionService`):
+chat, structured completions, agent sessions, document AI edits, and AI tools
+are not blocked by quota limits or subscription plans, and all models in
+`CHAT_MODELS` are available to every authenticated user.
 
-Automatic chat naming is admitted independently. If naming is denied or validation
-is unavailable, the successful chat continues with its existing/default title.
-Settings → Usage is visible for every plan, with its controls and the AI
-usage-limit dialog active.
-Usage displays the current period as a **Monthly limit** percentage; its info
-button explains that AI agent chat and AI document editing count toward the limit.
-Model pickers have no usage multipliers. Normal paid-model access rules still
-apply. Backend enforcement and credit collection remain independent policies.
-
-Session creation and spending controls also return 402/503 for admission failures.
-Waiting prompts are checked again before execution: exhaustion removes rejected
-work from the queue and resolves its announced reply as failed, publishing
-`agent_session.command_rejected` with the action ID and safe failure details.
-Billing unavailability retains waiting work for a later queue-driving event rather
-than retrying continuously. Already-running turns are not retroactively cancelled;
-Stop/cancel and non-spending controls remain usable. Direct ACP requests receive a
-protocol error with a stable `code` and `retryable` flag, not an HTTP status.
-
-A direct AI tool/MCP or AI-edit refusal is a failed tool result even if the outer
-transport succeeds. No worker/provider edit should happen after refusal. Ordinary
-manual editing, deterministic tools/imports, and the exempt Memory, AiProjection,
-CallSummary, Dictation, and ChatRename features are not blocked by quota. Optional naming or
-trigger inference may be skipped without blocking successful primary work; it
-must not make a fallback model call. Managed sessions use their persisted owner
-for quota, not a collaborating sender. Externally funded runtimes skip session
-quota, but Macro-funded tools and helpers still check independently.
-
-Every plan includes a monthly AI allowance per seat, measured at provider cost;
-paid usage beyond it is billed at a markup. All of the numbers come from Doppler
-(`AI_USAGE_FREE_INCLUDED_ALLOWANCE_CENTS`, `AI_USAGE_INCLUDED_ALLOWANCE_CENTS`
-for Premium, `AI_USAGE_BUSINESS_INCLUDED_ALLOWANCE_CENTS`,
-`AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS`, and
-`AI_USAGE_OVERAGE_MARKUP_PERCENT`), never from code. When a paid allowance is
-used up and no credits or usage billing cover the request, sending a message
-answers HTTP 402 and the app opens the **AI usage limit** dialog (title
-`You've used this month's included AI`, or the spending-limit / failed-charge
-variants). It says when the included AI resets. When the viewer is the payer
-on a paid plan, it offers **One-time** and, while Auto-Reload is off or
-suspended, **Auto-reload**:
-
-- **One-time** picks a credit pack ($25 / $50 / $100 from the plan catalog) and
-  **Buy $25 in credits** charges the card on file right away, closing with an
-  `Added $25 in credits. Resend your message.` toast. Team members see it too:
-  it charges the team owner's card, shows **Team monthly limit** (`$X of $Y
-  left`), and disables packs over what is left. A declined card shows inline;
-  the payer gets **Add payment method**, a member is told to ask the owner.
-  With no card on file (for example, removed in the billing portal), or a card
-  that needs 3-D Secure, nothing is charged: the payer is sent to Stripe
-  Checkout for the same pack and returns to the same page (Settings → Usage on
-  the web origin from the native app, which opens Stripe in the system
-  browser). A member is asked to have the owner add or update the card.
-- **Auto-reload** shows the reload (`$25 when below $5`), an editable
-  **Monthly limit** prefilled with the plan default ($200 Pro, $1,000 Max; blank
-  means no limit), and **Turn on auto-reload**, which enables it in one click.
-  Enabling reloads right away when the balance is low; on success the dialog
-  closes with an `Auto-reload is on` toast and the user resends. If the card on
-  file can't be charged, the button becomes **Add payment method** (Stripe
-  billing portal, returning to Settings → Usage).
-
-The primary action uses the black-and-white `primary` Button; **Usage settings** and
-**Dismiss** are ghost buttons. Team members who don't pay see `Open usage
-settings` only when they cannot buy (no paid, metered plan). Credit purchases and Auto-Reload thresholds also live in
-Settings → Usage; subscription changes live in Settings → Billing.
-
-The free plan is a hard cap: when its monthly allowance is used up, requests
-answer 402 with code `ai_free_allowance_exhausted`. The dialog title is
-`You've used this month's free AI`; it says `Subscribe to a paid plan to keep
-going.` and offers `View plans`, which opens Billing. This upgrade path remains
-available while the usage summary loads or fails. Free users cannot buy credits
-or enable Auto-Reload. Enabling Auto-Reload is how paid payers turn on usage
-billing. The cap resets with the UTC calendar month.
-Each team seat has its own allowance; unused allowance never moves between
-members. The team owner's prepaid credits and usage-billing cap are shared.
-
-AI service clients return typed quota errors without opening UI. Foreground
-mutation failures and direct session/edit actions present the shared dialog;
-ordinary HTTP failures and background queries do not. Document AI-edit refusals
-apply no edits and open this dialog instead of the generic `AI edit failed`
-toast.
+Observational usage logging continues directly in `ai_usage` without allowance
+enforcement or credit billing.
 
 ### Agent API keys
 
@@ -1331,60 +1248,19 @@ API key, set in the agent editor under its model: **Anthropic API key** or
 saved key is never shown again, and removing it does not revoke it at the
 provider. The key is saved after the agent (`PUT /auth/agents/{id}/api-key`).
 
-- Every turn of an agent with a usable key runs on it: never admitted against
-  or counted toward the person's Macro usage, and recorded against the key
-  (`ai_usage.agent_api_key_id`). Such turns skip the quick opening line, which
-  runs on Macro's model; tools that call models and context summaries still
-  run on Macro's keys and count.
+- Every turn of an agent with a usable key runs on it and records usage against
+  the key (`ai_usage.agent_api_key_id`). Such turns skip the quick opening line,
+  which runs on Macro's model; tools that call models and context summaries
+  still run on Macro's keys.
 - Only the agent's own sessions spend its key: the owner's for a personal
   agent, a current member's for a team agent. Anyone else's session of it
-  runs on their Macro usage.
-- The session's model list is the key's provider's models, whatever the
-  person's plan, and another provider's model cannot be picked.
-- Keys are part of the Premium and Max plans (and enterprise teams), checked
-  against the agent's owner: a personal agent's owner, or a team agent's team
-  payer. On Free the field is disabled with a note; a key saved before a
-  downgrade stays (and can be removed) but the agent runs on Macro usage.
-- A key stops counting while the agent no longer fits it (moved to another
+  runs on Macro's keys.
+- The session's model list is restricted to the key's provider's models, and
+  another provider's model cannot be picked while that key is active.
+- Every user and team can save and use agent API keys with no paid-plan gate.
+- A key stops being used while the agent no longer fits it (moved to another
   provider's model or another harness); the editor says the saved key isn't
   used, and offers **Remove key** under Where it runs.
-
-### Quota manual checks
-
-Use an isolated local backend with local billing fixtures, not real hosted
-accounts. See [quota rollout and coverage](../runbooks/ai-quota-enforcement.md) for setup
-and the full matrix. Record both browser behavior and the Network/protocol result;
-recognized foreground quota refusals open the shared dialog when the frontend
-rollout is active (always in dev and local; flag-controlled in production).
-
-1. With the flag absent/false across all hosts, send a managed session prompt. Confirm ordinary behavior and new uncounted usage rows.
-2. With enforcement true and an exhausted paid fixture, select a Macro-funded
-   model and send from Home and a doc-scoped agent session. Confirm 402 with
-   a stable denial code, no new orphaned session/message/stream, no provider
-   work, and usable retry/cancel controls.
-   Repeat with unavailable billing: expect 503 `ai_billing_unavailable`, not success
-   or repeated automatic sends. Existing permission/model-access errors still win.
-3. Start a managed turn while allowed, queue a follow-up, then exhaust the owner
-   before dispatch. Check queue removal, the failed announced reply (when present),
-   and the matching `agent_session.command_rejected` action ID. Do not expect a
-   completed runtime turn for rejected work. During an outage, check that waiting
-   work remains without a retry loop and that Stop still works.
-4. Invoke AI editing on an editable document and an independent AI tool with the
-   exhausted fixture. Confirm failed results and unchanged document content. Check
-   the usage-limit dialog opens, with a subscription CTA for Free or a Usage
-   settings CTA for paid accounts. Check manual editing and dictation still work. A successful chat whose optional rename
-   is refused keeps its existing/default title rather than failing the chat.
-5. Set false consistently and restart/redeploy all local processes. Retry refused
-   work explicitly and confirm recovery, new uncounted rows, and unchanged counted
-   history. Do not erase history to simulate rollback or claim that rollback is a
-   quota reset. Check cancellation in both flag states.
-
-For frontend-only checks against dev, use Settings → Usage → **Developer tools**
-to open the Free or paid usage-limit dialog directly, then reset the preview. This is
-a display override, not a quota change. To test actual refusal handling without
-hosted AI spending, intercept only the tested AI request in Chrome DevTools and
-return the matching 402 body; restore the response afterward. Backend admission
-and settlement tests still require the isolated backend fixtures above.
 
 ## Code mode in agent sessions
 

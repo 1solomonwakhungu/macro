@@ -6,7 +6,6 @@ use crate::domain::ports::StaticFleetAttachment;
 async fn detached_fleet_precedes_missing_rows_and_all_side_effects() {
     let service = ComputerService::new(
         FakeRepo::default(),
-        FakePlan::default(),
         FixedClock,
         StaticFleetAttachment(FleetAttachment::Detached),
     )
@@ -29,14 +28,12 @@ async fn detached_fleet_precedes_missing_rows_and_all_side_effects() {
     ));
     assert!(service.repo.computers.lock().unwrap().is_empty());
     assert!(service.repo.events.lock().unwrap().is_empty());
-    assert!(service.plan.checks.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
 async fn the_offer_needs_no_fleet() {
     let service = ComputerService::new(
         FakeRepo::default(),
-        FakePlan::default(),
         FixedClock,
         StaticFleetAttachment(FleetAttachment::Detached),
     );
@@ -44,11 +41,10 @@ async fn the_offer_needs_no_fleet() {
         service.offer(),
         &crate::domain::spec::COMPUTER_SPEC.catalog_entry()
     );
-    assert!(service.plan.checks.lock().unwrap().is_empty());
 }
 
 pub(crate) type RouterService =
-    ComputerService<FakeRepo, FakePlan, FixedClock, crate::domain::ports::StaticFleetAttachment>;
+    ComputerService<FakeRepo, FixedClock, crate::domain::ports::StaticFleetAttachment>;
 
 pub(crate) async fn detached_router_service(
     rollout_enabled: bool,
@@ -66,7 +62,6 @@ pub(crate) async fn detached_router_service(
     repo.effects.lock().unwrap().clear();
     let mut service = ComputerService::new(
         repo,
-        FakePlan::default(),
         FixedClock,
         crate::domain::ports::StaticFleetAttachment(
             crate::domain::models::FleetAttachment::Detached,
@@ -78,24 +73,17 @@ pub(crate) async fn detached_router_service(
     (std::sync::Arc::new(service), id)
 }
 
-/// The teams whose plan a router test's service read, in order.
-pub(crate) fn plan_checks(service: &RouterService) -> Vec<Uuid> {
-    service.plan.checks.lock().unwrap().clone()
-}
-
 pub(crate) fn assert_no_http_work(service: &RouterService) {
     assert_eq!(service.repo.computers.lock().unwrap().len(), 1);
     assert_eq!(*service.repo.reserve_calls.lock().unwrap(), 0);
     assert!(service.repo.events.lock().unwrap().is_empty());
     assert!(service.repo.effects.lock().unwrap().is_empty());
-    assert!(service.plan.checks.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
 async fn attachment_gate_checks_presence_without_repository_calls() {
     let mut service = ComputerService::new(
         FakeRepo::default(),
-        FakePlan::default(),
         FixedClock,
         StaticFleetAttachment(FleetAttachment::Detached),
     );

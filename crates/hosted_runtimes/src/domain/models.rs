@@ -397,8 +397,6 @@ pub struct ComputerOffer {
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum PurchaseRefusalCode {
-    /// The team's subscription is trialing; computers are for paying teams.
-    TeamOnTrial,
     /// No host has room for a computer; nothing was bought.
     NoRoom,
     /// An earlier request with the same purchase key is still under way;

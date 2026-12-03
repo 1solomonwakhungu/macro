@@ -127,8 +127,8 @@ port, implemented next to `AgentMailboxes` in authentication_service's
 `outbound/agent_mailboxes.rs`); reading never makes a mailbox, so `address`
 is `null` until the agent first uses email. `GET /team_agents/{agent_user_id}/costs?month=YYYY-MM`
 (current UTC month by default) gives every UTC day's model cost in cost
-cents, from ai_billing's `DailyUsageCostReader` (the `AgentModelCosts` port),
-priced as billing prices usage: the days and total are everything the agent
+cents, from `ai_usage` via the `AgentModelCosts` port (`PgAgentModelCosts` in
+authentication_service): the days and total are everything the agent
 spent (every priced `ai_usage` row; agent session usage is recorded
 uncounted), and `countedCostCents` is the part counted against the AI
 allowance (`count_usage = TRUE`). The computer's cost is not shown until its

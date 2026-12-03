@@ -92,8 +92,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   its `ai_pricing` id, including the image’s bundled Claude Code Opus 4.8 and Sonnet 4.6
   defaults and agent teammates’ Sonnet 5.5 calls). `messages` is admitted as `AiFeature::AgentSession`
   for the session owner, and its `usage` (SSE `message_start`/`message_delta`
-  or the JSON body) goes to the process's settling recorder, which charges
-  only under `ENABLE_AI_USAGE_BILLING`. A caller that hangs up mid-stream does
+  or the JSON body) goes to the process's usage recorder (`ai_usage`). A caller that hangs up mid-stream does
   not stop the read: the rest is drained (up to ten minutes) so its usage is
   still recorded. Span: `anthropic_gateway.messages`, a child of the caller's
   `traceparent` when it sends one (an agent teammate's wake does); the header
@@ -810,11 +809,10 @@ feature flags and the MCP and integration analytics; when the key is unset,
 analytics are off and routine template publishing, reads, and activation are
 disabled. Scheduling wires the per-user `enable-routine-sharing` PostHog gate;
 owner unsharing and already activated routines remain available.
-`AUTHENTICATION_SERVICE_SECRET_KEY` is required in harness, cognition, and
-scheduling configs regardless of billing flags. It is a Secrets Manager name
-in deployed configs and a direct key locally. Resolve it for the harness, cognition, and
-scheduling configs before building authentication service clients; the task
-role must allow reading its ARN.
+`AUTHENTICATION_SERVICE_SECRET_KEY` is required in harness and cognition
+configs. It is a Secrets Manager name in deployed configs and a direct key
+locally. Resolve it for the harness and cognition configs before building
+authentication service clients; the task role must allow reading its ARN.
 In deployed configs, `DOCUMENT_STORAGE_SERVICE_CLOUDFRONT_SIGNER_PRIVATE_KEY`
 is cognition's Secrets Manager reference; AI tools resolve the separate
 `DOCUMENT_STORAGE_SERVICE_CLOUDFRONT_SIGNER_PRIVATE_KEY_SECRET_NAME` reference.

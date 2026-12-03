@@ -26,7 +26,7 @@ fn advertised_models_lead_with_auto_then_chat_then_routed() {
 }
 
 #[test]
-fn gemini_4_discovery_requires_a_client_and_paid_access() {
+fn gemini_4_discovery_requires_a_client_for_all_access_tiers() {
     use crate::domain::model_access::ModelAccess;
     let disabled = advertised_models(&[]);
     let neon_only = advertised_models(&[GEMINI_4_NEON]);
@@ -37,10 +37,7 @@ fn gemini_4_discovery_requires_a_client_and_paid_access() {
         &enabled[disabled.len()..],
         &[GEMINI_4_NEON, GEMINI_4_CARBON]
     );
-    assert_eq!(
-        ModelAccess::Free.models(&enabled),
-        ["google/gemini-4-hydrogen"]
-    );
+    assert_eq!(ModelAccess::Free.models(&enabled), enabled);
     assert_eq!(ModelAccess::Paid.models(&enabled), enabled);
 }
 

@@ -14,133 +14,6 @@ mod invite_link;
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../fixtures", scripts("teams"))
 )]
-async fn test_get_stripe_customer_id(pool: Pool<Postgres>) -> anyhow::Result<()> {
-    let team_repo = TeamRepositoryImpl::new(pool);
-
-    let stripe_customer_id = team_repo
-        .get_stripe_customer_id(&MacroUserIdStr::parse_from_str("macro|user@user.com")?)
-        .await?;
-
-    let expected_stripe_customer_id = stripe::CustomerId::from_str("cus_1234").unwrap();
-
-    assert_eq!(stripe_customer_id, Some(expected_stripe_customer_id));
-
-    let stripe_customer_id = team_repo
-        .get_stripe_customer_id(&MacroUserIdStr::parse_from_str("macro|user2@user.com")?)
-        .await?;
-
-    assert!(stripe_customer_id.is_none());
-
-    Ok(())
-}
-
-#[sqlx::test(
-    migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("teams"))
-)]
-async fn test_has_user_trialed(pool: Pool<Postgres>) -> anyhow::Result<()> {
-    sqlx::query("UPDATE macro_user SET has_trialed = FALSE WHERE email = 'user4@user.com'")
-        .execute(&pool)
-        .await?;
-
-    let team_repo = TeamRepositoryImpl::new(pool);
-
-    let has_trialed = team_repo
-        .has_user_trialed(&MacroUserIdStr::parse_from_str("macro|user@user.com")?)
-        .await?;
-
-    assert!(has_trialed);
-
-    let has_trialed = team_repo
-        .has_user_trialed(&MacroUserIdStr::parse_from_str("macro|user4@user.com")?)
-        .await?;
-
-    assert!(!has_trialed);
-
-    Ok(())
-}
-
-#[sqlx::test(
-    migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("teams"))
-)]
-async fn test_get_team_subscription_id(pool: Pool<Postgres>) -> anyhow::Result<()> {
-    let team_repo = TeamRepositoryImpl::new(pool);
-
-    let subscription_id = team_repo
-        .get_team_subscription_id(&macro_uuid::string_to_uuid(
-            "11111111-1111-1111-1111-111111111111",
-        )?)
-        .await?;
-
-    assert_eq!(
-        subscription_id.map(|s| s.to_string()),
-        Some("sub_1".to_string())
-    );
-
-    let subscription_id = team_repo
-        .get_team_subscription_id(&macro_uuid::string_to_uuid(
-            "22222222-2222-2222-2222-222222222222",
-        )?)
-        .await?;
-
-    assert!(subscription_id.is_none());
-
-    let err = team_repo
-        .get_team_subscription_id(&macro_uuid::string_to_uuid(
-            "63333333-3333-3333-3333-333333333333",
-        )?)
-        .await
-        .err()
-        .unwrap();
-
-    assert!(err.to_string().contains("does not exist"));
-
-    Ok(())
-}
-
-#[sqlx::test(
-    migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("teams"))
-)]
-async fn test_get_team_payment_status(pool: Pool<Postgres>) -> anyhow::Result<()> {
-    let team_repo = TeamRepositoryImpl::new(pool.clone());
-
-    let team_id = macro_uuid::string_to_uuid("11111111-1111-1111-1111-111111111111")?;
-
-    let paying = team_repo.get_team_payment_status(&team_id).await?;
-    assert!(!paying);
-
-    sqlx::query!(
-        r#"
-        UPDATE team
-        SET paying = TRUE
-        WHERE id = $1
-        "#,
-        &team_id,
-    )
-    .execute(&pool)
-    .await?;
-
-    let paying = team_repo.get_team_payment_status(&team_id).await?;
-    assert!(paying);
-
-    let missing_team_id = macro_uuid::string_to_uuid("63333333-3333-3333-3333-333333333333")?;
-    let err = team_repo
-        .get_team_payment_status(&missing_team_id)
-        .await
-        .err()
-        .unwrap();
-
-    assert!(err.to_string().contains("does not exist"));
-
-    Ok(())
-}
-
-#[sqlx::test(
-    migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("teams"))
-)]
 async fn test_get_team_enterprise_status(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let team_repo = TeamRepositoryImpl::new(pool.clone());
     let team_id = macro_uuid::string_to_uuid("11111111-1111-1111-1111-111111111111")?;
@@ -179,7 +52,6 @@ async fn test_create_team(pool: Pool<Postgres>) -> anyhow::Result<()> {
             &user_id,
             "Product Team",
             "PRODUCT_TEAM",
-            Some(&"sub_test".parse().unwrap()),
             SeatPlan::Premium,
             Some("user.com"),
         )
@@ -194,7 +66,7 @@ async fn test_create_team(pool: Pool<Postgres>) -> anyhow::Result<()> {
 
     // Create team with too large a name
     let err = team_repo
-        .create_team(&user_id, "12345678901234567890123456789012345678901234567890123456789000000000000000000000000000000000000000000000", "MACRO", Some(&"sub_test".parse().unwrap()), SeatPlan::Premium, None)
+        .create_team(&user_id, "12345678901234567890123456789012345678901234567890123456789000000000000000000000000000000000000000000000", "MACRO", SeatPlan::Premium, None)
         .await
         .err()
         .unwrap();
@@ -232,7 +104,6 @@ async fn test_create_team_rejects_a_user_already_on_a_team(
             &member,
             "Second Team",
             "SECOND_TEAM",
-            None,
             SeatPlan::Premium,
             None,
         )
@@ -247,7 +118,6 @@ async fn test_create_team_rejects_a_user_already_on_a_team(
             &owner,
             "Second Team",
             "SECOND_TEAM",
-            None,
             SeatPlan::Premium,
             None,
         )
@@ -297,7 +167,6 @@ async fn test_move_github_app_installation_to_team_moves_existing_user_rows(
             &user_id,
             "GitHub Owner Team",
             "GITHUB_OWNER_TEAM",
-            Some(&"sub_test".parse().unwrap()),
             SeatPlan::Premium,
             None,
         )
@@ -421,7 +290,6 @@ async fn test_move_github_app_installation_to_team_noops_when_user_has_no_rows(
             &user_id,
             "GitHub Owner Team",
             "GITHUB_OWNER_TEAM",
-            Some(&"sub_test".parse().unwrap()),
             SeatPlan::Premium,
             None,
         )
@@ -926,90 +794,6 @@ async fn test_delete_team_invite(pool: Pool<Postgres>) -> anyhow::Result<()> {
 
     println!("{}", err.to_string());
     assert!(err.to_string().contains("The team invite does not exist"));
-
-    Ok(())
-}
-
-#[sqlx::test(
-    migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("teams"))
-)]
-async fn test_update_team_subscription(pool: Pool<Postgres>) -> anyhow::Result<()> {
-    let team_repo = TeamRepositoryImpl::new(pool.clone());
-
-    let team_id = macro_uuid::string_to_uuid("11111111-1111-1111-1111-111111111111")?;
-
-    let subscription_id = stripe::SubscriptionId::from_str("sub_1")?;
-
-    team_repo
-        .update_team_subscription(&team_id, &subscription_id)
-        .await?;
-
-    let team = sqlx::query!(
-        r#"
-        SELECT subscription_id as "subscription_id!"
-        FROM team
-        WHERE id = $1
-        "#,
-        &team_id,
-    )
-    .fetch_one(&pool)
-    .await?;
-
-    assert_eq!(team.subscription_id, "sub_1");
-
-    Ok(())
-}
-
-#[sqlx::test(
-    migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("teams"))
-)]
-async fn test_update_team_payment_status(pool: Pool<Postgres>) -> anyhow::Result<()> {
-    let team_repo = TeamRepositoryImpl::new(pool.clone());
-
-    let team_id = macro_uuid::string_to_uuid("11111111-1111-1111-1111-111111111111")?;
-
-    team_repo.update_team_payment_status(&team_id, true).await?;
-
-    let row = sqlx::query!(
-        r#"
-        SELECT paying
-        FROM team
-        WHERE id = $1
-        "#,
-        &team_id,
-    )
-    .fetch_one(&pool)
-    .await?;
-
-    assert!(row.paying);
-
-    team_repo
-        .update_team_payment_status(&team_id, false)
-        .await?;
-
-    let row = sqlx::query!(
-        r#"
-        SELECT paying
-        FROM team
-        WHERE id = $1
-        "#,
-        &team_id,
-    )
-    .fetch_one(&pool)
-    .await?;
-
-    assert!(!row.paying);
-
-    let missing_team_id = macro_uuid::string_to_uuid("63333333-3333-3333-3333-333333333333")?;
-    let err = team_repo
-        .update_team_payment_status(&missing_team_id, true)
-        .await
-        .err()
-        .unwrap();
-
-    assert!(err.to_string().contains("does not exist"));
 
     Ok(())
 }
@@ -2132,8 +1916,9 @@ async fn old_invites_are_not_reminded(pool: Pool<Postgres>) -> anyhow::Result<()
     Ok(())
 }
 
-/// No reminder for an invitee who already joined, one whose inviter left the
-/// team, or one the invitee could not accept because the team stopped paying.
+/// Invites that cannot lead anywhere are skipped: already-members and invites
+/// whose sender left the team. Teams with a legacy non-paying subscription row
+/// still receive reminders.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../fixtures", scripts("teams"))
@@ -2144,9 +1929,13 @@ async fn invite_reminders_skip_invites_that_cannot_lead_anywhere(
     let team_repo = TeamRepositoryImpl::new(pool.clone());
     age_invite(&pool, 5, 5, 0).await?;
 
-    // team1 has a subscription but is not paying.
-    assert!(claimed_emails(&team_repo).await?.is_empty());
-    mark_team_1_paying(&pool).await?;
+    // team1 has a legacy subscription_id with paying = false; reminders still run.
+    assert_eq!(claimed_emails(&team_repo).await?.len(), 1);
+    sqlx::query(
+        "UPDATE team_invite SET reminders_sent = 0, last_sent_at = NOW() - INTERVAL '5 days'",
+    )
+    .execute(&pool)
+    .await?;
 
     // The invitee (here user3, who has an account) joined some other way
     // and the invite row stayed.

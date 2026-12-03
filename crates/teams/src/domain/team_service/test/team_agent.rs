@@ -1,31 +1,27 @@
-//! Team agents join on an included seat that billing never sees.
+//! Team agents join on an included seat (`seat_included = true`).
 
 use super::*;
 
 #[tokio::test]
-async fn add_team_agent_on_a_paying_team_grants_premium_roles_without_billing() {
+async fn add_team_agent_grants_roles_and_joins_channels() {
     let team_id = uuid::Uuid::from_u128(0x7a_0001);
     let admin_id = MacroUserIdStr::parse_from_str("macro|admin@example.com").unwrap();
     let agent_id = MacroUserIdStr::parse_from_str("macro|agent@example.com").unwrap();
 
     let mut team_repository =
         MockTeamRepository::new(Vec::new(), "Acme", Arc::new(Mutex::new(Vec::new())));
-    team_repository.team_subscription_id = Some("sub_team".parse().unwrap());
-    team_repository.team_payment_status = true;
     team_repository.add_user_to_team_result = Some(TeamMember {
         team_id,
         user_id: agent_id.clone().into_owned(),
         role: TeamRole::Member,
         plan: SeatPlan::Premium,
     });
-    let customer_repository = MockCustomerRepository::default();
     let channel_service = RecordingChannelService::default();
     let roles_service = MockUserRolesAndPermissionsService::default();
     let event_broker = RecordingEventBroker::default();
 
     let service = TeamServiceImpl::new(
         team_repository.clone(),
-        customer_repository.clone(),
         channel_service.clone(),
         roles_service.clone(),
         Arc::new(MockNotificationIngress::new(HashSet::new())),
@@ -48,35 +44,6 @@ async fn add_team_agent_on_a_paying_team_grants_premium_roles_without_billing() 
     assert_eq!(
         *team_repository.added_seat_included.lock().unwrap(),
         vec![true]
-    );
-    assert!(
-        customer_repository
-            .increment_calls
-            .lock()
-            .unwrap()
-            .is_empty()
-    );
-    assert!(
-        customer_repository
-            .decrement_calls
-            .lock()
-            .unwrap()
-            .is_empty()
-    );
-    assert!(
-        customer_repository
-            .seat_plan_calls
-            .lock()
-            .unwrap()
-            .is_empty()
-    );
-    assert!(customer_repository.convert_calls.lock().unwrap().is_empty());
-    assert_eq!(
-        *customer_repository
-            .subscription_lookup_calls
-            .lock()
-            .unwrap(),
-        0
     );
     assert_eq!(
         *roles_service.upsert_calls.lock().unwrap(),
@@ -108,72 +75,6 @@ async fn add_team_agent_on_a_paying_team_grants_premium_roles_without_billing() 
 }
 
 #[tokio::test]
-async fn add_team_agent_on_a_free_team_joins_without_premium_roles() {
-    let team_id = uuid::Uuid::from_u128(0x7a_0002);
-    let admin_id = MacroUserIdStr::parse_from_str("macro|admin@example.com").unwrap();
-    let agent_id = MacroUserIdStr::parse_from_str("macro|agent@example.com").unwrap();
-
-    let mut team_repository =
-        MockTeamRepository::new(Vec::new(), "Acme", Arc::new(Mutex::new(Vec::new())));
-    team_repository.team_subscription_id = None;
-    team_repository.team_payment_status = false;
-    team_repository.add_user_to_team_result = Some(TeamMember {
-        team_id,
-        user_id: agent_id.clone().into_owned(),
-        role: TeamRole::Member,
-        plan: SeatPlan::Premium,
-    });
-    let customer_repository = MockCustomerRepository::default();
-    let channel_service = RecordingChannelService::default();
-    let roles_service = MockUserRolesAndPermissionsService::default();
-
-    let service = TeamServiceImpl::new(
-        team_repository.clone(),
-        customer_repository.clone(),
-        channel_service.clone(),
-        roles_service.clone(),
-        Arc::new(MockNotificationIngress::new(HashSet::new())),
-        NoOpCrmEnqueuer,
-        NoOpTeamCrmSettingsRepository,
-    );
-
-    service
-        .add_team_agent(
-            test_team_receipt::<AdminTeamRole>(team_id, &admin_id),
-            &agent_id,
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(
-        *team_repository.added_seat_included.lock().unwrap(),
-        vec![true]
-    );
-    // A free team with no subscription would otherwise try to link the
-    // owner's personal one.
-    assert_eq!(
-        *customer_repository
-            .subscription_lookup_calls
-            .lock()
-            .unwrap(),
-        0
-    );
-    assert!(customer_repository.convert_calls.lock().unwrap().is_empty());
-    assert!(
-        customer_repository
-            .increment_calls
-            .lock()
-            .unwrap()
-            .is_empty()
-    );
-    assert!(roles_service.upsert_calls.lock().unwrap().is_empty());
-    assert_eq!(
-        *channel_service.auto_join_calls.lock().unwrap(),
-        vec![(team_id, "macro|agent@example.com".to_string())]
-    );
-}
-
-#[tokio::test]
 async fn add_team_agent_already_on_the_team_is_a_typed_error() {
     let team_id = uuid::Uuid::from_u128(0x7a_0003);
     let admin_id = MacroUserIdStr::parse_from_str("macro|admin@example.com").unwrap();
@@ -181,16 +82,13 @@ async fn add_team_agent_already_on_the_team_is_a_typed_error() {
 
     let mut team_repository =
         MockTeamRepository::new(Vec::new(), "Acme", Arc::new(Mutex::new(Vec::new())));
-    team_repository.team_subscription_id = Some("sub_team".parse().unwrap());
     team_repository.add_user_to_team_result = None;
-    let customer_repository = MockCustomerRepository::default();
     let channel_service = RecordingChannelService::default();
     let roles_service = MockUserRolesAndPermissionsService::default();
     let event_broker = RecordingEventBroker::default();
 
     let service = TeamServiceImpl::new(
         team_repository.clone(),
-        customer_repository.clone(),
         channel_service.clone(),
         roles_service.clone(),
         Arc::new(MockNotificationIngress::new(HashSet::new())),
@@ -208,13 +106,6 @@ async fn add_team_agent_already_on_the_team_is_a_typed_error() {
         .unwrap_err();
 
     assert!(matches!(error, JoinTeamDirectlyError::AlreadyMember));
-    assert!(
-        customer_repository
-            .increment_calls
-            .lock()
-            .unwrap()
-            .is_empty()
-    );
     assert!(roles_service.upsert_calls.lock().unwrap().is_empty());
     assert!(channel_service.auto_join_calls.lock().unwrap().is_empty());
     assert!(event_broker.events().is_empty());
@@ -228,7 +119,6 @@ async fn undo_team_agent_join_removes_only_the_included_membership() {
 
     let mut team_repository =
         MockTeamRepository::new(Vec::new(), "Acme", Arc::new(Mutex::new(Vec::new())));
-    team_repository.team_subscription_id = Some("sub_team".parse().unwrap());
     team_repository.seat_included = true;
     team_repository.removed_member = Some(TeamMember {
         team_id,
@@ -236,14 +126,12 @@ async fn undo_team_agent_join_removes_only_the_included_membership() {
         role: TeamRole::Member,
         plan: SeatPlan::Premium,
     });
-    let customer_repository = MockCustomerRepository::default();
     let channel_service = RecordingChannelService::default();
     let roles_service = MockUserRolesAndPermissionsService::default();
     let event_broker = RecordingEventBroker::default();
 
     let service = TeamServiceImpl::new(
         team_repository.clone(),
-        customer_repository.clone(),
         channel_service.clone(),
         roles_service.clone(),
         Arc::new(MockNotificationIngress::new(HashSet::new())),
@@ -261,27 +149,13 @@ async fn undo_team_agent_join_removes_only_the_included_membership() {
         .unwrap();
 
     assert_eq!(*team_repository.remove_user_calls.lock().unwrap(), 1);
-    assert!(
-        customer_repository
-            .decrement_calls
-            .lock()
-            .unwrap()
-            .is_empty()
-    );
-    assert!(
-        customer_repository
-            .schedule_calls
-            .lock()
-            .unwrap()
-            .is_empty()
-    );
     assert!(roles_service.remove_calls.lock().unwrap().is_empty());
     assert!(channel_service.leave_calls.lock().unwrap().is_empty());
     assert!(event_broker.events().is_empty());
 }
 
 #[tokio::test]
-async fn undo_team_agent_join_refuses_a_billed_membership() {
+async fn undo_team_agent_join_refuses_a_non_included_membership() {
     let team_id = uuid::Uuid::from_u128(0x7a_0005);
     let admin_id = MacroUserIdStr::parse_from_str("macro|admin@example.com").unwrap();
     let member_id = MacroUserIdStr::parse_from_str("macro|member@example.com").unwrap();
@@ -298,7 +172,6 @@ async fn undo_team_agent_join_refuses_a_billed_membership() {
 
     let service = TeamServiceImpl::new(
         team_repository.clone(),
-        MockCustomerRepository::default(),
         RecordingChannelService::default(),
         MockUserRolesAndPermissionsService::default(),
         Arc::new(MockNotificationIngress::new(HashSet::new())),
@@ -330,7 +203,6 @@ async fn undo_team_agent_join_of_a_missing_membership_is_user_not_in_team() {
 
     let service = TeamServiceImpl::new(
         team_repository.clone(),
-        MockCustomerRepository::default(),
         RecordingChannelService::default(),
         MockUserRolesAndPermissionsService::default(),
         Arc::new(MockNotificationIngress::new(HashSet::new())),
@@ -351,14 +223,13 @@ async fn undo_team_agent_join_of_a_missing_membership_is_user_not_in_team() {
 }
 
 #[tokio::test]
-async fn removing_a_team_agent_leaves_the_subscription_alone() {
+async fn removing_a_team_agent_removes_channels_and_roles() {
     let team_id = uuid::Uuid::from_u128(0x7a_0007);
     let admin_id = MacroUserIdStr::parse_from_str("macro|admin@example.com").unwrap();
     let agent_id = MacroUserIdStr::parse_from_str("macro|agent@example.com").unwrap();
 
     let mut team_repository =
         MockTeamRepository::new(Vec::new(), "Acme", Arc::new(Mutex::new(Vec::new())));
-    team_repository.team_subscription_id = Some("sub_team".parse().unwrap());
     team_repository.seat_included = true;
     team_repository.removed_member = Some(TeamMember {
         team_id,
@@ -366,13 +237,11 @@ async fn removing_a_team_agent_leaves_the_subscription_alone() {
         role: TeamRole::Member,
         plan: SeatPlan::Premium,
     });
-    let customer_repository = MockCustomerRepository::default();
     let channel_service = RecordingChannelService::default();
     let roles_service = MockUserRolesAndPermissionsService::default();
 
     let service = TeamServiceImpl::new(
         team_repository.clone(),
-        customer_repository.clone(),
         channel_service.clone(),
         roles_service.clone(),
         Arc::new(MockNotificationIngress::new(HashSet::new())),
@@ -390,35 +259,6 @@ async fn removing_a_team_agent_leaves_the_subscription_alone() {
 
     assert_eq!(*team_repository.remove_user_calls.lock().unwrap(), 1);
     assert_eq!(
-        *team_repository
-            .team_subscription_id_lookup_calls
-            .lock()
-            .unwrap(),
-        0
-    );
-    assert!(
-        customer_repository
-            .decrement_calls
-            .lock()
-            .unwrap()
-            .is_empty()
-    );
-    assert!(
-        customer_repository
-            .increment_calls
-            .lock()
-            .unwrap()
-            .is_empty()
-    );
-    assert!(
-        customer_repository
-            .schedule_calls
-            .lock()
-            .unwrap()
-            .is_empty()
-    );
-    assert_eq!(customer_repository.renewal_reads.load(Ordering::SeqCst), 0);
-    assert_eq!(
         *channel_service.leave_calls.lock().unwrap(),
         vec![(team_id, "macro|agent@example.com".to_string())]
     );
@@ -426,8 +266,6 @@ async fn removing_a_team_agent_leaves_the_subscription_alone() {
     assert_eq!(*team_repository.rollback_remove_calls.lock().unwrap(), 0);
 }
 
-/// Taking back an agent whose computer failed its first start needs no admin: it removes the membership
-/// as an admin's removal does, leaving the subscription alone.
 #[tokio::test]
 async fn taking_back_a_team_agent_removes_it_without_an_admin() {
     let team_id = uuid::Uuid::from_u128(0x7a_000a);
@@ -436,7 +274,6 @@ async fn taking_back_a_team_agent_removes_it_without_an_admin() {
 
     let mut team_repository =
         MockTeamRepository::new(Vec::new(), "Acme", Arc::new(Mutex::new(Vec::new())));
-    team_repository.team_subscription_id = Some("sub_team".parse().unwrap());
     team_repository.seat_included = true;
     team_repository.removed_member = Some(TeamMember {
         team_id,
@@ -444,13 +281,11 @@ async fn taking_back_a_team_agent_removes_it_without_an_admin() {
         role: TeamRole::Member,
         plan: SeatPlan::Premium,
     });
-    let customer_repository = MockCustomerRepository::default();
     let channel_service = RecordingChannelService::default();
     let roles_service = MockUserRolesAndPermissionsService::default();
 
     let service = TeamServiceImpl::new(
         team_repository.clone(),
-        customer_repository.clone(),
         channel_service.clone(),
         roles_service.clone(),
         Arc::new(MockNotificationIngress::new(HashSet::new())),
@@ -464,13 +299,6 @@ async fn taking_back_a_team_agent_removes_it_without_an_admin() {
         .unwrap();
 
     assert_eq!(*team_repository.remove_user_calls.lock().unwrap(), 1);
-    assert!(
-        customer_repository
-            .decrement_calls
-            .lock()
-            .unwrap()
-            .is_empty()
-    );
     assert_eq!(
         *channel_service.leave_calls.lock().unwrap(),
         vec![(team_id, "macro|agent@example.com".to_string())]
@@ -486,7 +314,6 @@ async fn removing_a_team_agent_rolls_back_keeping_the_seat_included() {
 
     let mut team_repository =
         MockTeamRepository::new(Vec::new(), "Acme", Arc::new(Mutex::new(Vec::new())));
-    team_repository.team_subscription_id = Some("sub_team".parse().unwrap());
     team_repository.seat_included = true;
     team_repository.removed_member = Some(TeamMember {
         team_id,
@@ -494,7 +321,6 @@ async fn removing_a_team_agent_rolls_back_keeping_the_seat_included() {
         role: TeamRole::Member,
         plan: SeatPlan::Premium,
     });
-    let customer_repository = MockCustomerRepository::default();
     let channel_service = RecordingChannelService {
         fail_leave: true,
         ..Default::default()
@@ -502,7 +328,6 @@ async fn removing_a_team_agent_rolls_back_keeping_the_seat_included() {
 
     let service = TeamServiceImpl::new(
         team_repository.clone(),
-        customer_repository.clone(),
         channel_service,
         MockUserRolesAndPermissionsService::default(),
         Arc::new(MockNotificationIngress::new(HashSet::new())),
@@ -522,83 +347,6 @@ async fn removing_a_team_agent_rolls_back_keeping_the_seat_included() {
         *team_repository.rolled_back_seat_included.lock().unwrap(),
         vec![true]
     );
-    assert!(
-        customer_repository
-            .increment_calls
-            .lock()
-            .unwrap()
-            .is_empty()
-    );
-    assert!(
-        customer_repository
-            .decrement_calls
-            .lock()
-            .unwrap()
-            .is_empty()
-    );
-}
-
-#[tokio::test]
-async fn set_team_member_plan_rejects_an_included_seat() {
-    let team_id = uuid::Uuid::from_u128(0x7a_0009);
-    let admin_id = MacroUserIdStr::parse_from_str("macro|admin@example.com").unwrap();
-    let agent_id = MacroUserIdStr::parse_from_str("macro|agent@example.com").unwrap();
-
-    let mut team_repository =
-        MockTeamRepository::new(Vec::new(), "Acme", Arc::new(Mutex::new(Vec::new())))
-            .with_team_members(vec![TeamMember {
-                team_id,
-                user_id: agent_id.clone().into_owned(),
-                role: TeamRole::Member,
-                plan: SeatPlan::Premium,
-            }]);
-    team_repository.team_subscription_id = Some("sub_team".parse().unwrap());
-    team_repository.seat_included = true;
-    let customer_repository = MockCustomerRepository::default();
-    let roles_service = MockUserRolesAndPermissionsService::default();
-
-    let service = TeamServiceImpl::new(
-        team_repository.clone(),
-        customer_repository.clone(),
-        RecordingChannelService::default(),
-        roles_service.clone(),
-        Arc::new(MockNotificationIngress::new(HashSet::new())),
-        NoOpCrmEnqueuer,
-        NoOpTeamCrmSettingsRepository,
-    );
-
-    let error = service
-        .set_team_member_plan(
-            test_team_receipt::<AdminTeamRole>(team_id, &admin_id),
-            &agent_id,
-            SeatPlan::Max,
-        )
-        .await
-        .unwrap_err();
-
-    assert!(matches!(error, SetTeamMemberPlanError::SeatIncluded));
-    assert!(
-        customer_repository
-            .move_seat_calls
-            .lock()
-            .unwrap()
-            .is_empty()
-    );
-    assert!(
-        customer_repository
-            .schedule_calls
-            .lock()
-            .unwrap()
-            .is_empty()
-    );
-    assert!(
-        team_repository
-            .patch_team_member_plan_calls
-            .lock()
-            .unwrap()
-            .is_empty()
-    );
-    assert!(roles_service.upsert_calls.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -618,7 +366,6 @@ async fn the_members_api_refuses_an_agent_and_team_agents_removes_it() {
     });
     let service = TeamServiceImpl::new(
         team_repository.clone(),
-        MockCustomerRepository::default(),
         RecordingChannelService::default(),
         MockUserRolesAndPermissionsService::default(),
         Arc::new(MockNotificationIngress::new(HashSet::new())),

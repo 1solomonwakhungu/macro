@@ -143,13 +143,9 @@ async fn run() -> anyhow::Result<()> {
         config.internal_api_key.clone(),
         LexicalServiceUrl::new()?.to_string(),
     );
-    let recorder =
-        ai_usage::pg_recorder_with_enforcement(pool.clone(), config.enable_ai_usage_enforcement);
-    let admission = ai_billing::composition::pg_admission_service(
-        pool.clone(),
-        config.enable_ai_usage_enforcement,
-        config.ai_pricing(),
-    );
+    let recorder = ai_usage::pg_recorder(pool.clone());
+    let admission: Arc<dyn ai_billing::AiAdmissionService> =
+        Arc::new(ai_billing::DisabledAiAdmissionService);
     let documents = DocumentStorageServiceClient::new(
         config.document_storage_service_auth_key.clone(),
         DocumentStorageServiceUrl::new()?.to_string(),

@@ -736,30 +736,6 @@ pub enum DefaultAgent {
     AlreadyBound,
 }
 
-/// Who may buy a computer: computers are free, but for paying teams only.
-pub trait PaidPlan: Send + Sync + 'static {
-    /// Refuse a team that isn't on a paid plan.
-    fn require_paid_plan(
-        &self,
-        team_id: Uuid,
-    ) -> impl Future<Output = Result<(), PaidPlanError>> + Send;
-}
-
-/// Why a team may not buy a computer.
-#[derive(Debug, thiserror::Error)]
-pub enum PaidPlanError {
-    /// The team has no active subscription.
-    #[error("the team has no active subscription")]
-    NoSubscription,
-    /// The team's subscription is in a trial: computers are for paying
-    /// teams only.
-    #[error("Computers are available on paid plans. Your team is on a trial.")]
-    TeamOnTrial,
-    /// The team's plan could not be read.
-    #[error("could not read the team's plan: {0:?}")]
-    Provider(rootcause::Report),
-}
-
 /// A lazy one-time enrollment, requested only after the fleet checks its guest.
 /// It borrows the operator for the duration of one Create effect.
 pub trait FleetEnrollment: Send + Sync {

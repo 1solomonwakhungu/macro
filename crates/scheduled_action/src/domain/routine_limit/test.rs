@@ -34,17 +34,15 @@ fn action(trigger: Value, enabled: bool, next_run: bool) -> ScheduledAction {
 }
 
 #[test]
-fn plans_have_expected_active_routine_limits() {
-    assert_eq!(RoutineLimit::for_plan(PlanTier::Free).max_active(), 10);
-    assert_eq!(
-        RoutineLimit::for_plan(PlanTier::Premium).max_active(),
-        1_000
-    );
-    assert_eq!(
-        RoutineLimit::for_plan(PlanTier::Business).max_active(),
-        3_000
-    );
-    assert_eq!(RoutineLimit::for_plan(PlanTier::Max).max_active(), 10_000);
+fn all_plans_share_the_generous_active_routine_limit() {
+    for tier in [
+        PlanTier::Free,
+        PlanTier::Premium,
+        PlanTier::Business,
+        PlanTier::Max,
+    ] {
+        assert_eq!(RoutineLimit::for_plan(tier).max_active(), 10_000);
+    }
 }
 
 #[test]

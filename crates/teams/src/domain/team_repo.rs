@@ -12,55 +12,23 @@ use crate::domain::model::{
     InviteUsersToTeamError, JoinTeamByInviteLinkError, JoinTeamByInviteLinkOutcome,
     JoinTeamDirectlyError, JoinTeamError, ManageTeamInviteLinkError, PatchTeamCrmSettingsResponse,
     PatchTeamRequest, RemoveTeamInviteError, RemoveUserFromAllTeamsError, RemoveUserFromTeamError,
-    RemovedTeamMember, RestorePermissionsForTeamMembersError, RevokePermissionsForTeamMembersError,
-    SeatPlan, SetTeamMemberPlanError, Team, TeamError, TeamInvite, TeamInviteDetails,
+    RemovedTeamMember, SeatPlan, Team, TeamError, TeamInvite, TeamInviteDetails,
     TeamInviteLinkTeam, TeamInviteLinkToken, TeamMember, TeamMembers, TeamPlan, TeamRole,
-    TeamWithMembers, ToggleAutoJoinDomainError, UserTeamSeat,
+    TeamWithMembers, ToggleAutoJoinDomainError,
 };
 use crate::domain::owned_entity_cleanup::ClearedTeam;
 
 /// The TeamRepository defines a set of actions to perform on teams data
 pub trait TeamRepository: Clone + Send + Sync + 'static {
-    /// Whether the user's membership on the team is an included seat, one the
-    /// team subscription never bills. False when the user is not a member.
+    /// Whether the user's membership on the team is an included agent seat.
+    /// False when the user is not a member.
     fn is_seat_included(
         &self,
         team_id: &uuid::Uuid,
         user_id: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<bool, TeamError>> + Send;
 
-    /// The user's seat on a team that bills seats (enterprise, or paying with
-    /// an active subscription), without loading the rest of the team's roster.
-    fn get_user_billed_seat(
-        &self,
-        user_id: &MacroUserIdStr<'_>,
-    ) -> impl Future<Output = Result<Option<UserTeamSeat>, TeamError>> + Send;
-
-    /// Gets the stripe customer id for a user
-    fn get_stripe_customer_id(
-        &self,
-        user_id: &MacroUserIdStr<'_>,
-    ) -> impl Future<Output = Result<Option<stripe::CustomerId>, TeamError>> + Send;
-
-    /// Checks if a user has already used a trial.
-    fn has_user_trialed(
-        &self,
-        user_id: &MacroUserIdStr<'_>,
-    ) -> impl Future<Output = Result<bool, TeamError>> + Send;
-
-    /// Gets the subscription id for a team
-    fn get_team_subscription_id(
-        &self,
-        team_id: &uuid::Uuid,
-    ) -> impl Future<Output = Result<Option<stripe::SubscriptionId>, TeamError>> + Send;
-
-    /// Gets the payment status for a team
-    fn get_team_payment_status(
-        &self,
-        team_id: &uuid::Uuid,
-    ) -> impl Future<Output = Result<bool, TeamError>> + Send;
-
-    /// Returns whether the team uses enterprise billing.
+    /// Returns whether the team is marked enterprise.
     fn get_team_enterprise_status(
         &self,
         team_id: &uuid::Uuid,
@@ -74,15 +42,14 @@ pub trait TeamRepository: Clone + Send + Sync + 'static {
         team_id: &uuid::Uuid,
     ) -> impl Future<Output = Result<MacroUserIdStr<'static>, TeamError>> + Send;
 
-    /// Creates a new team with the provided normalized slug. `subscription_id` is `None` for
-    /// free teams. Membership is not capped by team size. `owner_plan` is the plan the owner's
-    /// own seat is already billed at. `auto_join_domain` is stored as the team's auto-join domain.
+    /// Creates a new team with the provided normalized slug.
+    /// Membership is not capped by team size. `auto_join_domain` is stored as the team's
+    /// auto-join domain.
     fn create_team(
         &self,
         user_id: &MacroUserIdStr<'_>,
         team_name: &str,
         team_slug: &str,
-        subscription_id: Option<&stripe::SubscriptionId>,
         owner_plan: SeatPlan,
         auto_join_domain: Option<&str>,
     ) -> impl Future<Output = Result<Team, CreateTeamError>> + Send;
@@ -146,20 +113,6 @@ pub trait TeamRepository: Clone + Send + Sync + 'static {
         team_invite_id: &uuid::Uuid,
     ) -> impl Future<Output = Result<(), RemoveTeamInviteError>> + Send;
 
-    /// Updates a team subscription id
-    fn update_team_subscription(
-        &self,
-        team_id: &uuid::Uuid,
-        subscription_id: &stripe::SubscriptionId,
-    ) -> impl Future<Output = Result<(), TeamError>> + Send;
-
-    /// Updates the teams payment status
-    fn update_team_payment_status(
-        &self,
-        team_id: &uuid::Uuid,
-        paying: bool,
-    ) -> impl Future<Output = Result<(), TeamError>> + Send;
-
     /// Deletes a team that owns nothing, with the access grants it and its
     /// bots were given.
     fn delete_team(
@@ -209,13 +162,6 @@ pub trait TeamRepository: Clone + Send + Sync + 'static {
         &self,
         team_id: &uuid::Uuid,
     ) -> impl Future<Output = Result<Vec<TeamMember<'_>>, TeamError>> + Send;
-
-    /// The members a paying team bills a seat for: everyone, owner included,
-    /// except members whose seat is included (agent teammates).
-    fn get_billable_team_members(
-        &self,
-        team_id: &uuid::Uuid,
-    ) -> impl Future<Output = Result<Vec<TeamMember<'static>>, TeamError>> + Send;
 
     /// Checks if a list of users are members of any team that is not in the
     /// provided list of ignore_team_ids.
@@ -299,14 +245,6 @@ pub trait TeamRepository: Clone + Send + Sync + 'static {
         team_id: &uuid::Uuid,
         user_id: &MacroUserIdStr<'_>,
         team_role: TeamRole,
-    ) -> impl Future<Output = Result<(), TeamError>> + Send;
-
-    /// Records the plan the provided member's seat is billed at.
-    fn patch_team_member_plan(
-        &self,
-        team_id: &uuid::Uuid,
-        user_id: &MacroUserIdStr<'_>,
-        plan: SeatPlan,
     ) -> impl Future<Output = Result<(), TeamError>> + Send;
 
     /// Get the teams current seat count
@@ -433,26 +371,17 @@ pub trait TeamMembersService: Clone + Send + Sync + 'static {
 
 /// The TeamService defines a set of actions to perform on the teams
 pub trait TeamService: Clone + Send + Sync + 'static {
-    /// Creates a new team. `subscription_id` is `None` for free teams.
-    /// Membership is not capped by team size. With `allow_domain_join`, a team
-    /// whose owner has a work email starts with the owner's domain as its
-    /// auto-join domain.
+    /// Creates a new team. Membership is not capped by team size. With
+    /// `allow_domain_join`, a team whose owner has a work email starts with
+    /// the owner's domain as its auto-join domain.
     fn create_team(
         &self,
         user_id: &MacroUserIdStr<'_>,
         team_name: &str,
-        subscription_id: Option<&stripe::SubscriptionId>,
         allow_domain_join: bool,
     ) -> impl Future<Output = Result<Team, CreateTeamError>> + Send;
 
-    /// Returns the user's active or trialing Stripe subscription id, if any.
-    fn is_user_premium(
-        &self,
-        user_id: &MacroUserIdStr<'_>,
-    ) -> impl Future<Output = Result<Option<stripe::SubscriptionId>, TeamError>> + Send;
-
-    /// Invites users to a team
-    /// This will also handle the teams subscription.
+    /// Invites users to a team.
     /// Any team member may invite by default; admins can restrict
     /// inviting to admins/owners via `toggle_allow_non_admin_invites`
     /// (a non-admin caller then gets
@@ -514,86 +443,6 @@ pub trait TeamService: Clone + Send + Sync + 'static {
         team_invite_id: &uuid::Uuid,
         user_id: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<TeamMember<'_>, JoinTeamError>> + Send;
-
-    /// Revokes team permissions for all team members, and the owner's personal
-    /// Pro role unless their Stripe customer still has a live subscription.
-    /// This is used when a team subscription is canceled or frozen in some way.
-    /// NOTE: this is not exposed via axum and is meant for internal usage within stripe webhook only.
-    fn revoke_permissions_for_team_members(
-        &self,
-        team_id: &uuid::Uuid,
-    ) -> impl Future<Output = Result<(), RevokePermissionsForTeamMembersError>> + Send;
-
-    /// Restores permissions for all team members.
-    /// This is used when a team subscription becomes active again.
-    /// NOTE: this is not exposed via axum and is meant for internal usage within stripe webhook only.
-    fn restore_permissions_for_team_members(
-        &self,
-        team_id: &uuid::Uuid,
-        started: Option<super::open_seat_release::SubscriptionStart>,
-    ) -> impl Future<Output = Result<(), RestorePermissionsForTeamMembersError>> + Send;
-
-    /// Stamps the roles of the user's team seat again, if a paying or
-    /// enterprise team covers it. A personal plan's revoke removes the tier
-    /// role it granted, which can be the same tier the user's team seat
-    /// grants; the Stripe consumer calls this after every personal revoke so
-    /// joining a team (which ends the personal plan) keeps the seat's roles.
-    /// NOTE: this is not exposed via axum and is meant for internal usage within stripe webhook only.
-    fn restore_member_seat_roles(
-        &self,
-        user_id: &MacroUserIdStr<'_>,
-    ) -> impl Future<Output = Result<(), RestorePermissionsForTeamMembersError>> + Send;
-
-    /// Moves a member's seat to `plan`: swaps the seat between the team
-    /// subscription's per-plan items (invoicing the proration now), records
-    /// the plan on the membership, and re-stamps the member's tier role.
-    /// Team admins and above only; the team must be paying or enterprise.
-    /// Returns the member as they now stand; a no-op when already on `plan`.
-    fn set_team_member_plan(
-        &self,
-        entity_access_receipt: EntityAccessReceipt<AdminTeamRole>,
-        user_id: &MacroUserIdStr<'_>,
-        plan: SeatPlan,
-    ) -> impl Future<Output = Result<TeamMember<'static>, SetTeamMemberPlanError>> + Send;
-
-    /// Whether the team's seats are billed per plan through the team: a
-    /// paying team with a subscription, or an enterprise team. On a free team
-    /// every member pays for themself and seat plans do not apply.
-    fn team_bills_per_seat(
-        &self,
-        team_id: &uuid::Uuid,
-    ) -> impl Future<Output = Result<bool, TeamError>> + Send;
-
-    /// How many seats the team pays for once it pays: one per member, owner
-    /// included, except included seats (agent teammates). A free team that
-    /// upgrades buys this many seats.
-    fn billable_seat_count(
-        &self,
-        team_id: &uuid::Uuid,
-    ) -> impl Future<Output = Result<u64, TeamError>> + Send;
-
-    /// The team's current subscription id.
-    /// NOTE: this is not exposed via axum and is meant for internal usage within stripe webhook only.
-    fn team_subscription_id(
-        &self,
-        team_id: &uuid::Uuid,
-    ) -> impl Future<Output = Result<Option<stripe::SubscriptionId>, TeamError>> + Send;
-
-    /// Patches the team subscription id
-    /// NOTE: this is not exposed via axum and is meant for internal usage within stripe webhook only.
-    fn patch_team_subscription_id(
-        &self,
-        team_id: &uuid::Uuid,
-        subscription_id: &stripe::SubscriptionId,
-    ) -> impl Future<Output = Result<(), TeamError>> + Send;
-
-    /// Patches the teams payment status
-    /// NOTE: this is not exposed via axum and is meant for internal usage within stripe webhook only.
-    fn patch_team_payment_status(
-        &self,
-        team_id: &uuid::Uuid,
-        paying: bool,
-    ) -> impl Future<Output = Result<(), TeamError>> + Send;
 
     /// Gets a team by id with all its members
     fn get_team(

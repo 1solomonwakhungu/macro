@@ -4,4 +4,4 @@ mod plans;
 
 pub use kms::KmsAgentKeyCipher;
 pub use pg::PgAgentKeyRepo;
-pub use plans::EntitlementKeyPlans;
+pub use plans::AllowAllKeyPlans;

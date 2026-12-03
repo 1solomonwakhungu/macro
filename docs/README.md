@@ -20,8 +20,6 @@ Document sync: [DSS sync router](architecture/sync-router.md).
 Email: [frontend architecture](architecture/email.md) and
 [backend composition and boundaries](architecture/email-backend.md).
 
-Billing: the [Stripe event inbox](architecture/stripe-event-inbox.md).
-
 [Firecracker security model](architecture/firecracker-computers-security.md), the
 [Firecracker rollout](runbooks/firecracker-computers-rollout.md), and the
 

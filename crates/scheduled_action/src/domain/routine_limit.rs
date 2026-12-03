@@ -1,7 +1,7 @@
-//! How many active routines an owner's plan allows.
+//! How many active routines an owner may hold at once.
 //!
-//! The limit bounds runaway growth, such as a routine whose runs create more
-//! routines, without stopping routines from creating routines.
+//! The generous cap bounds runaway growth, such as a routine whose runs create
+//! more routines, without gating any user by subscription plan.
 
 use ai_billing::PlanTier;
 
@@ -10,13 +10,10 @@ use super::models::ScheduledAction;
 #[cfg(test)]
 mod test;
 
-const FREE_ACTIVE_ROUTINES: u32 = 10;
-const PRO_ACTIVE_ROUTINES: u32 = 1_000;
-const BUSINESS_ACTIVE_ROUTINES: u32 = 3_000;
 const MAX_ACTIVE_ROUTINES: u32 = 10_000;
 
-/// The active routines an owner's plan allows at once. A write that would
-/// make one more routine active beyond it is refused.
+/// The active routines an owner may hold at once. A write that would make one
+/// more routine active beyond it is refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RoutineLimit {
     plan: PlanTier,
@@ -25,16 +22,13 @@ pub struct RoutineLimit {
 
 impl RoutineLimit {
     pub const fn for_plan(plan: PlanTier) -> Self {
-        let max_active = match plan {
-            PlanTier::Free => FREE_ACTIVE_ROUTINES,
-            PlanTier::Premium => PRO_ACTIVE_ROUTINES,
-            PlanTier::Business => BUSINESS_ACTIVE_ROUTINES,
-            PlanTier::Max => MAX_ACTIVE_ROUTINES,
-        };
-        Self { plan, max_active }
+        Self {
+            plan,
+            max_active: MAX_ACTIVE_ROUTINES,
+        }
     }
 
-    /// The plan the limit comes from.
+    /// The plan label associated with the limit.
     pub const fn plan(self) -> PlanTier {
         self.plan
     }
@@ -42,6 +36,11 @@ impl RoutineLimit {
     /// How many routines may be active at once.
     pub const fn max_active(self) -> u32 {
         self.max_active
+    }
+
+    #[cfg(test)]
+    pub const fn with_max_active(plan: PlanTier, max_active: u32) -> Self {
+        Self { plan, max_active }
     }
 }
 

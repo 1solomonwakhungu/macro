@@ -1,11 +1,11 @@
-use chat::domain::models::FREE_MODEL;
+use chat::domain::models::CHAT_MODELS;
 use utoipa::OpenApi;
 
 #[test]
-fn openapi_publishes_the_chat_free_tier_model() {
+fn openapi_publishes_all_chat_models_for_free_tier() {
     let doc = serde_json::to_value(super::ApiDoc::openapi()).unwrap();
     assert_eq!(
         doc["components"]["schemas"]["FreeTierModel"]["enum"],
-        serde_json::json!([FREE_MODEL])
+        serde_json::json!(CHAT_MODELS)
     );
 }

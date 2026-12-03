@@ -361,7 +361,6 @@ async fn create_user_webhook(ctx: &ApiContext, req: FusionAuthUserWebhook) -> an
         &email,
         req.event.user.verified && !email_code_signup,
         &ctx.db,
-        &ctx.stripe_client,
         is_agent,
     )
     .await?;

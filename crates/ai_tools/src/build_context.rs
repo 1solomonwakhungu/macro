@@ -177,16 +177,8 @@ pub fn build_cognition_tool_context() -> anyhow::Result<crate::ToolCognitionTool
 /// `ATTACHMENT_BUCKET` (the email service's draft attachment bucket) is
 /// optional; without it `SendEmail` refuses attachments but still sends.
 ///
-/// `enforcement` is validated by the host at startup and shared with all other
-/// AI entry points. It configures quota admission here and must be the policy
-/// `recorder` was composed with. `pricing` is the host's mandatory AI pricing
-/// configuration, shared with every other billing component it composes.
-///
 /// `recorder` is the host's configured usage recorder, shared by every tool in
-/// the context that calls a model. The host composes it so that one process
-/// records, counts, and requests settlement for usage one way: through
-/// [`ai_billing::composition::pg_settling_recorder`] where its usage is
-/// chargeable, or [`ai_usage::pg_recorder_with_enforcement`] where it is not.
+/// the context that calls a model.
 ///
 /// `event_task_tracker` tracks event publishes started by the context. Callers
 /// must retain the original tracker, pass a clone here, and close and drain the
@@ -214,16 +206,10 @@ pub fn build_cognition_tool_context() -> anyhow::Result<crate::ToolCognitionTool
     ),
     err
 )]
-#[expect(
-    clippy::too_many_arguments,
-    reason = "each argument is a host-owned dependency"
-)]
 pub async fn build_tool_service_context_from_env(
     pool: sqlx::PgPool,
     event_task_tracker: TaskTracker,
     import_jobs: crate::ImportJobs,
-    enforcement: ai_usage::AiUsageEnforcement,
-    pricing: ai_billing::AiPricing,
     recorder: Arc<dyn ai_usage::UsageRecorder>,
     connectors: Option<&connectors::composition::Composed>,
     sender_provider: impl email::domain::senders::EmailSenderProvider,
@@ -655,8 +641,8 @@ pub async fn build_tool_service_context_from_env(
         },
     );
 
-    let admission =
-        ai_billing::composition::pg_admission_service(pool.clone(), enforcement, pricing);
+    let admission: Arc<dyn ai_billing::AiAdmissionService> =
+        Arc::new(ai_billing::DisabledAiAdmissionService);
     let import_tool_context = if let Some(composed) = connectors {
         let connections = Arc::new(composed.connectors.clone());
         let entity_creator = Arc::new(crate::ToolEntityCreator {

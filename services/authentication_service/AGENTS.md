@@ -4,8 +4,8 @@
 
 Account sign-in and identity feature: FusionAuth-backed login, session/JWT
 issuance, signup policy and allowlisting, OAuth/OAuth2 account linking
-(Google/Microsoft/GitHub), subscription checkout status, Cursor/Codex API
-key issuance, and account merge/link flows.
+(Google/Microsoft/GitHub), Cursor/Codex API key issuance, and account
+merge/link flows.
 
 ## Start here
 
@@ -24,17 +24,16 @@ key issuance, and account merge/link flows.
 - Owns: FusionAuth-backed login/session issuance, JWT minting, signup
   allowlisting, OAuth/OAuth2 account linking, GTM invite links, the platform
   status banner API (`crates/system_status`), shared-mailbox
-  relocation signup, Cursor/Codex API key endpoints, introductory trial
-  eligibility and subscription checkout, and Macro computers (free for
-  teams on a paid plan; the `hosted_runtimes` team and internal routers, mounted with a
+  relocation signup, Cursor/Codex API key endpoints, Macro computers (free for
+  every team; the `hosted_runtimes` team and internal routers, mounted with a
   `ComputerService` built here), and agent teammates (`crates/team_agents`
   at `/team_agents`, plus its internal enrollment and finish-removal
   routes; computer-facing
   addresses come from `outbound/agent_addresses.rs`).
 - Not here: authorization/permission decisions on other entities →
-  `crates/macro_authorization`; metered AI credits → `crates/ai_billing`;
-  team lifecycle and seats → `crates/teams`; a person's interface language
-  (`/user/language`) → `crates/user_language`.
+  `crates/macro_authorization`; team lifecycle and membership →
+  `crates/teams`; a person's interface language (`/user/language`) →
+  `crates/user_language`.
 
 ## Recipes
 
@@ -60,19 +59,16 @@ key issuance, and account merge/link flows.
 
 ## Macro computers
 
-Computers are free: nothing here charges, bills or reads Stripe for a
-computer. Team computer purchase and offers use the shared fail-closed
-`enable-macro-computers` rollout via `ComputerService::with_rollout`; compose
-it from the existing PostHog provider. Existing management keeps its authorization
-policy. Every computer HTTP use case also requires a fresh
-host heartbeat through `PgComputerRepo` and returns typed 503 before reads or
-effects when detached. The five-minute freshness policy belongs to hosted runtimes;
-authentication has no fleet selector or startup availability latch.
+Computers are free for every team: nothing here charges, bills, or checks a
+paid subscription for a computer. Team computer purchase and offers use the
+shared fail-closed `enable-macro-computers` rollout via
+`ComputerService::with_rollout`; compose it from the existing PostHog provider.
+Existing management keeps its authorization policy. Every computer HTTP use
+case also requires a fresh host heartbeat through `PgComputerRepo` and returns
+typed 503 before reads or effects when detached. The five-minute freshness
+policy belongs to hosted runtimes; authentication has no fleet selector or
+startup availability latch.
 
-- `src/outbound/paid_plan.rs`: `TeamPaidPlan`, the `hosted_runtimes`
-  `PaidPlan` port: a purchase needs a team subscription that is not
-  trialing (`teams`' `TeamSubscriptionTerms`). A trial is 403
-  `team_on_trial`; no subscription is 422.
 - The reservation confirm worker (`run_computer_reservation_confirm`:
   converts reservations a purchase request didn't) and taking back the agent
   teammates of computers released after a failed first start
@@ -82,44 +78,6 @@ authentication has no fleet selector or startup availability latch.
 - Team deletion releases the team's computers first through
   `TeamOwnedEntityCleanupAdapter::release_computers`, backed by
   `hosted_runtimes`' `TeamComputerRelease` (needs only the repository).
-- Computers billed before they were free keep their Stripe items until an
-  operator removes them: see
-  [docs/runbooks/computer-stripe-items.md](../../docs/runbooks/computer-stripe-items.md).
-
-## Stripe webhook and inbox
-
-- `POST /webhooks/user/stripe` only verifies the signature and stores the
-  event (`crates/stripe_inbox`); it calls no Stripe API, so a 500 means only
-  that storing failed. Consumers in `src/outbound/stripe_consumers.rs` apply
-  events in the background on every replica; their decisions are pure
-  functions in `src/domain/stripe_consumers.rs`. See
-  `docs/architecture/stripe-event-inbox.md`.
-- A Stripe customer maps to an account by `User.stripeCustomerId`; only an
-  unmapped customer is read from Stripe once and matched by email.
-- A personal grant on a price that is neither a sold seat price nor in
-  `teams::domain::model::LEGACY_PREMIUM_PRICE_IDS` (historical prices that
-  keep Premium) dead-letters instead of guessing a tier. Revokes never fail:
-  they remove the subscriber role and the subscription's own tier role
-  (Premium for an unknown price), never another tier a team seat grants.
-  Replay a cursor with
-  `POST /internal/stripe_inbox/replay`, or every dead one with
-  `POST /internal/stripe_inbox/replay_dead`; see
-  `docs/runbooks/stripe-event-inbox.md`.
-
-## Subscription billing status
-
-`GET /user/stripe/subscription_status` includes nullable `billing` details for
-personal subscribers and team owners/admins. Allocation and access policy live in
-`service/subscription_status/billing_facts.rs`; the Stripe adapter supplies actual
-recurring prices, quantities, upcoming invoice amounts and owning-domain facts.
-Every member seat is a human seat row, and unmatched or ambiguous provider
-quantities (a computer item left from before computers were free among them)
-remain `other` rather
-than invented per-account charges. Unsupported interval/price shapes have no
-breakdown. Amounts preserve Stripe wire currency units, including its currency
-exceptions; clients must use provider currency scaling. The recurring subtotal
-excludes invoice adjustments; `nextInvoice.amount` is the actual provider amount
-due and its date is absent when the provider supplies no payment/due date.
 
 ## Profile pictures
 
@@ -133,52 +91,6 @@ due and its date is absent when the provider supplies no payment/due date.
 - `POST /user/profile_pictures` accepts API keys (`UserOrInternal`) and
   returns each picture's `url`; the SDK derives the file id from
   `<static>/file/<id>`.
-
-## Subscription checkout
-
-- `src/service/subscription_checkout.rs` owns introductory eligibility and
-  checkout terms; its Stripe adapter reads every subscription status and page.
-- `GET /user/stripe/trial_eligibility` reads the authenticated customer's
-  eligibility without creating checkout. Any prior subscription disqualifies
-  the first-subscription trial, including canceled or incomplete subscriptions.
-  The trial is Pro only. Business and Max checkout is paid immediately, and a
-  trialing Pro subscription that moves to either ends the trial and starts its
-  billing cycle now. A team's first Business or Max seat does the same; seat
-  changes on a subscription already trialing on one keep its trial.
-- Nobody on a team pays for a plan of their own. A team owner's checkout buys
-  one seat per member for the team; anyone else on a team gets 409 from
-  `checkoutv2` and from `/user/stripe/plan` unless their team bills per seat
-  (`refuse_team_member_purchase`). Joining a team ends a personal plan
-  (`crates/teams`), and the Stripe consumer stamps the team seat's roles again
-  after the personal revoke (`restore_member_seat_roles`).
-  `subscription_status` reports `trialEnd` while the subscription is in its
-  free trial; the first seat above Pro ends that trial at once.
-- Checkout takes an `interval` (`month` by default). Pro is sold monthly only
-  (400 for annual Pro); Business and Max monthly or annually. Seat prices are
-  the optional `STRIPE_BUSINESS_{MONTHLY,YEARLY}_PRICE_ID` and
-  `STRIPE_MAX_{MONTHLY,YEARLY}_PRICE_ID`; a plan with neither is not sold.
-  Once `STRIPE_MAX_MONTHLY_PRICE_ID` is set, `STRIPE_MAX_PRICE_ID` (the
-  original $200 monthly price) is legacy: its subscribers keep it and seats
-  added to their item reuse it, while new monthly Max seats get the new price.
-- Nonterminal subscriptions (including past due, unpaid, paused, and incomplete)
-  require management; only canceled and incomplete-expired subscriptions allow
-  replacement. Eligibility includes `existingSubscription` for recovery UI.
-- Share checkout idempotency generations across every plan, interval and trial term. Reuse
-  exact open offers; expire other open subscription sessions before replacement.
-  Never advance a generation after an ambiguous provider failure. Complete the
-  backend rollout before releasing clients that depend on these protections.
-- Stripe can cache a create failure under its idempotency key. If no session
-  becomes visible, retries deliberately retain that key: rotating it could double
-  bill after an ambiguous create. Reconcile using the opaque customer, session,
-  and idempotency fields in `billing.checkout` traces and Stripe request logs;
-  recover an existing subscription, reuse a confirmed matching checkout, or
-  expire a confirmed obsolete open session before retrying. If there is no session to reconcile, escalate to Stripe/support and
-  wait for Stripe's key retention to expire (at least 24 hours). Never invent a
-  fresh key solely to bypass a failed response.
-- Keep eligibility reads and checkout validation on the same policy; the legacy
-  `hasTrialed` flag tracks trials only and cannot identify paid-only customers.
-- Deploy the eligibility endpoint before web clients that require it; otherwise
-  the clients keep Pro checkout disabled until the lookup can succeed.
 
 API-token exchange preserves verified incoming agent attribution; query/body
 inputs cannot select an agent, and ordinary user credentials remain unattributed.
@@ -378,8 +290,8 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   mailbox through email_service (`outbound/agent_mailboxes.rs`): deletion
   fails and is retried if that fails; removal goes on and logs it. The same
   adapter reads the mailbox (never makes it) for team admins' oversight
-  reads; `outbound/agent_model_costs.rs` prices the agent's costs through
-  ai_billing.
+  reads; `outbound/agent_model_costs.rs` reads daily provider cost directly
+  from `ai_usage`.
 - Agent removal (team_agents) removes and revokes the agent's connections
   through document cognition's internal connectors route
   (`outbound/agent_connections.rs`, `DELETE /internal/connectors/user/{id}`);

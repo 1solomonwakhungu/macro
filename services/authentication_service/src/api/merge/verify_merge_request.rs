@@ -83,16 +83,6 @@ pub async fn handler(
             (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response()
         })?;
 
-    // get stripe customer
-    let stripe_customer =
-        macro_db_client::macro_user::get_macro_user(&ctx.db, &to_merge_macro_user_id)
-            .await
-            .map_err(|e| {
-                tracing::error!(error=?e, "unable to get macro user");
-                (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response()
-            })?
-            .stripe_customer_id;
-
     let mut transaction = ctx.db.begin().await.map_err(|e| {
         tracing::error!(error=?e, "failed to begin transaction");
         (
@@ -184,18 +174,6 @@ pub async fn handler(
         )
             .into_response()
     })?;
-
-    // TODO: @evanhutnik email_service
-
-    // delete stripe customer
-    if let Some(stripe_customer_id) = stripe_customer {
-        tracing::trace!(stripe_customer_id, "delete_stripe_customer");
-        if let Ok(customer_id) = stripe_customer_id.parse()
-            && let Err(e) = stripe::Customer::delete(&ctx.stripe_client, &customer_id).await
-        {
-            tracing::error!(error=?e, "unable to delete stripe customer");
-        }
-    }
 
     // delete merge request
     // NOTE: this is ok to fail as it will be auto-deleted from cleanup worker

@@ -818,30 +818,6 @@ impl BootStubEnv {
             "ACCOUNT_LINK_STATE_SECRET".into(),
             "local-account-link-state-secret-0123456789".into(),
         );
-        env.insert("STRIPE_SECRET_KEY".into(), "local-stripe-secret".into());
-        env.insert("STRIPE_PRICE_ID".into(), "price_local".into());
-        env.insert(
-            "STRIPE_WEBHOOK_SECRET_KEY".into(),
-            "local-stripe-webhook-secret".into(),
-        );
-        // ai_billing's mandatory pricing (crates/ai_billing/src/config.rs). Every
-        // host that composes billing refuses to boot without all five; these
-        // mirror the published plan table ($5 free cap, $15 Pro, $45 Business,
-        // $150 Max, list price + 25%). Doppler's shared_ai configs are authoritative.
-        env.insert(
-            "AI_USAGE_FREE_INCLUDED_ALLOWANCE_CENTS".into(),
-            "500".into(),
-        );
-        env.insert("AI_USAGE_INCLUDED_ALLOWANCE_CENTS".into(), "1500".into());
-        env.insert(
-            "AI_USAGE_BUSINESS_INCLUDED_ALLOWANCE_CENTS".into(),
-            "4500".into(),
-        );
-        env.insert(
-            "AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS".into(),
-            "15000".into(),
-        );
-        env.insert("AI_USAGE_OVERAGE_MARKUP_PERCENT".into(), "25".into());
         // Browser clients exchange FusionAuth sessions for Macro API tokens
         // for actions such as enabling CRM. Both issuance and validation need
         // the same usable local key pair, even without Doppler.

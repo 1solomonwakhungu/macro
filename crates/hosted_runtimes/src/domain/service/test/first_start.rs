@@ -13,7 +13,7 @@ async fn a_computer_failing_its_first_start_twice_is_released_and_its_agent_take
     let mut setting_up = computer(COMPUTER, Phase::Booting);
     setting_up.state.setup = Some(SetupTimeline::started(now()));
     repo.computers.lock().unwrap().insert(COMPUTER, setting_up);
-    let service = service_with(repo, FakePlan::default());
+    let service = service_with(repo);
     let refused = Event::EffectFailed {
         failure: Failure::Create,
         reason: "create refused".to_owned(),
@@ -42,7 +42,7 @@ async fn an_agent_coming_online_completes_its_computers_setup() {
     let mut starting = computer(COMPUTER, Phase::Running);
     starting.state.awaiting_agent = true;
     repo.computers.lock().unwrap().insert(COMPUTER, starting);
-    let service = service_with(repo, FakePlan::default());
+    let service = service_with(repo);
 
     service.agent_online(TEAM, COMPUTER).await.unwrap();
 
@@ -58,7 +58,7 @@ async fn an_agent_online_again_keeps_the_first_setup_time() {
     let mut set_up = computer(COMPUTER, Phase::Running);
     set_up.setup_completed_at = Some(earlier);
     repo.computers.lock().unwrap().insert(COMPUTER, set_up);
-    let service = service_with(repo, FakePlan::default());
+    let service = service_with(repo);
 
     service.agent_online(TEAM, COMPUTER).await.unwrap();
 
