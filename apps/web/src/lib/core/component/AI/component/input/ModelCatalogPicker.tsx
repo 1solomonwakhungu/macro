@@ -242,9 +242,12 @@ function ModelCatalogSheet(
   let searchInput: HTMLInputElement | undefined;
   const catalog = createMemo(() => buildModelCatalog(props.options, true));
   const customProviderGroups = createMemo(() =>
-    catalog().providers.filter((group) =>
-      group.options.some(isCustomProviderOption)
-    )
+    catalog()
+      .providers.map((group) => ({
+        ...group,
+        options: group.options.filter(isCustomProviderOption),
+      }))
+      .filter((group) => group.options.length > 0)
   );
   const groups = createMemo(() => {
     const queryText = query().trim().toLowerCase();
@@ -468,9 +471,12 @@ export function ModelCatalogMenu(
   });
   const catalog = createMemo(() => buildModelCatalog(props.options, true));
   const customProviderGroups = createMemo(() =>
-    catalog().providers.filter((group) =>
-      group.options.some(isCustomProviderOption)
-    )
+    catalog()
+      .providers.map((group) => ({
+        ...group,
+        options: group.options.filter(isCustomProviderOption),
+      }))
+      .filter((group) => group.options.length > 0)
   );
 
   return (

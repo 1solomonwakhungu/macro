@@ -20,6 +20,7 @@ import type {
   ProviderInstanceView,
   UpdateProviderInstance,
 } from '@service-auth/providers-types';
+import { Key } from '@solid-primitives/keyed';
 import {
   ApiKeyInput,
   Badge,
@@ -60,13 +61,18 @@ export type ProviderSaveResult =
       mode: 'create';
       payload: CreateProviderInstance;
       plainApiKey?: string;
+      secretEnvVars?: Record<string, string>;
     }
   | {
       mode: 'edit';
       id: string;
+      previousSlug: string;
+      hadApiKey: boolean;
       payload: UpdateProviderInstance;
       plainApiKey?: string;
       clearApiKey: boolean;
+      secretEnvVars?: Record<string, string>;
+      removeSecretEnvKeys?: string[];
     };
 
 function discoveryErrorMessage(error: unknown): string {
@@ -151,18 +157,27 @@ export function ProviderFormDialog(props: {
     )
   );
 
-  const defaultModelOptions = createMemo(() => [
-    { id: '', label: 'None (use first model or runtime default)' },
-    ...draft().models.map((model) => ({
-      id: model.id,
-      label: model.label ? `${model.label} (${model.id})` : model.id,
-    })),
-  ]);
+  const defaultModelOptions = createMemo(() => {
+    const models = draft().models;
+    const defaultId = draft().defaultModelId.trim();
+    const hasDefault =
+      Boolean(defaultId) && models.some((model) => model.id === defaultId);
+    return [
+      { id: '', label: 'None (use first model or runtime default)' },
+      ...(defaultId && !hasDefault
+        ? [{ id: defaultId, label: `${defaultId} (saved default)` }]
+        : []),
+      ...models.map((model) => ({
+        id: model.id,
+        label: model.label ? `${model.label} (${model.id})` : model.id,
+      })),
+    ];
+  });
 
   const selectedDefaultModelOption = createMemo(
     () =>
       defaultModelOptions().find(
-        (option) => option.id === draft().defaultModelId
+        (option) => option.id === draft().defaultModelId.trim()
       ) ?? defaultModelOptions()[0]!
   );
 
@@ -352,18 +367,25 @@ export function ProviderFormDialog(props: {
 
     const plainApiKey = current.apiKey.trim() || undefined;
     if (props.editing) {
+      const payload = buildUpdateProviderPayload(current, props.editing);
       await props.onSave({
         mode: 'edit',
         id: props.editing.id,
-        payload: buildUpdateProviderPayload(current, props.editing),
+        previousSlug: props.editing.slug,
+        hadApiKey: props.editing.hasApiKey,
+        payload,
         plainApiKey,
         clearApiKey: current.clearApiKey,
+        secretEnvVars: payload.secretEnvVars,
+        removeSecretEnvKeys: payload.removeSecretEnvKeys,
       });
     } else {
+      const payload = buildCreateProviderPayload(current);
       await props.onSave({
         mode: 'create',
-        payload: buildCreateProviderPayload(current),
+        payload,
         plainApiKey,
+        secretEnvVars: payload.secretEnvVars,
       });
     }
   };
@@ -1021,7 +1043,7 @@ export function ProviderFormDialog(props: {
 
               <Show when={draft().envRows.length > 0}>
                 <div class="flex flex-col gap-2">
-                  <For each={draft().envRows}>
+                  <Key each={draft().envRows} by="id">
                     {(row) => (
                       <div class="flex flex-wrap items-center gap-2 mobile:flex-col mobile:items-stretch">
                         <Input
@@ -1029,24 +1051,24 @@ export function ProviderFormDialog(props: {
                           class="min-w-0 flex-1 font-mono"
                           aria-label="Environment variable name"
                           placeholder="ENV_VAR_NAME"
-                          value={row.key}
+                          value={row().key}
                           onInput={(event) =>
-                            updateEnvRow(row.id, {
+                            updateEnvRow(row().id, {
                               key: event.currentTarget.value,
                             })
                           }
                         />
                         <Show
-                          when={row.isSecret}
+                          when={row().isSecret}
                           fallback={
                             <Input
                               size="sm"
                               class="min-w-0 flex-1 font-mono"
                               aria-label="Environment variable value"
                               placeholder="Value"
-                              value={row.value}
+                              value={row().value}
                               onInput={(event) =>
-                                updateEnvRow(row.id, {
+                                updateEnvRow(row().id, {
                                   value: event.currentTarget.value,
                                 })
                               }
@@ -1059,18 +1081,18 @@ export function ProviderFormDialog(props: {
                             class="min-w-0 flex-1"
                             aria-label="Secret environment variable value"
                             placeholder="Secret value"
-                            value={row.value}
+                            value={row().value}
                             onValueChange={(value) =>
-                              updateEnvRow(row.id, { value })
+                              updateEnvRow(row().id, { value })
                             }
                           />
                         </Show>
                         <div class="flex shrink-0 items-center justify-between gap-2">
                           <Checkbox
                             size="sm"
-                            checked={row.isSecret}
+                            checked={row().isSecret}
                             onChange={(checked) =>
-                              updateEnvRow(row.id, { isSecret: checked })
+                              updateEnvRow(row().id, { isSecret: checked })
                             }
                           >
                             <Checkbox.Control />
@@ -1083,14 +1105,14 @@ export function ProviderFormDialog(props: {
                             variant="ghost"
                             size="icon-xs"
                             aria-label="Remove environment variable"
-                            onClick={() => removeEnvRow(row.id)}
+                            onClick={() => removeEnvRow(row().id)}
                           >
                             <TrashIcon class="size-3.5 text-ink-muted" />
                           </Button>
                         </div>
                       </div>
                     )}
-                  </For>
+                  </Key>
                 </div>
               </Show>
 

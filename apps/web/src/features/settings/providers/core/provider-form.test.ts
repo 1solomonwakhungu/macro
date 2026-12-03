@@ -1,3 +1,4 @@
+import type { MacrodProviderSummary } from '@macro/tauri/macrod';
 import type { ProviderInstanceView } from '@service-auth/providers-types';
 import { describe, expect, it } from 'vitest';
 import {
@@ -17,6 +18,7 @@ import {
   normalizeDiscoveredModels,
   parseCustomArgs,
   resolveModelDiscoveryStrategy,
+  upsertProviderInstance,
   validateProviderBaseUrl,
   validateProviderDraft,
 } from './provider-form';
@@ -378,6 +380,79 @@ describe('payload building, custom args, and desktop sync', () => {
     // Untouched sibling omits apiKey so macrod preserves any local key on disk.
     expect(payload.providers[1]?.apiKey).toBeUndefined();
     expect(payload.providers[1]?.clearApiKey).toBeUndefined();
+  });
+
+  it('deduplicates provider instances on upsert and macrod sync, preserving secret env vars, slug renames, and defaultModelId parity', () => {
+    const updatedProxy: ProviderInstanceView = {
+      ...SAVED_PROXY,
+      displayName: 'Claude Proxy v2',
+      defaultModelId: 'claude-opus-4-6',
+      customModels: [{ id: 'claude-sonnet-4-5', label: 'Sonnet 4.5' }],
+      secretEnvKeys: ['PROXY_TOKEN', 'KEEP_SECRET'],
+    };
+
+    // Post-invalidation cache already containing the created/updated item never duplicates.
+    const upserted = upsertProviderInstance(
+      [SAVED_PROXY, updatedProxy],
+      updatedProxy
+    );
+    expect(upserted).toHaveLength(1);
+    expect(upserted[0]?.displayName).toBe('Claude Proxy v2');
+
+    const localSnapshot: MacrodProviderSummary = {
+      id: 'claude-proxy',
+      display_name: 'Claude Proxy',
+      harness: { kind: 'claude-code' },
+      api_protocol: 'anthropic',
+      base_url: 'https://proxy.example.com/v1',
+      has_api_key: true,
+      api_key_preview: '••••1234',
+      env_vars: {
+        ANTHROPIC_BETA: 'v1',
+        PROXY_TOKEN: 'old-secret-token',
+        KEEP_SECRET: 'keep-me-on-disk',
+      },
+      models: ['claude-sonnet-4-5'],
+      default_model: 'claude-sonnet-4-5',
+      enabled: true,
+    };
+
+    // Defensive dedupe by slug + defaultModelId prepended + secret env preservation & removal.
+    const renamed: ProviderInstanceView = {
+      ...updatedProxy,
+      slug: 'claude-gateway',
+      secretEnvKeys: ['KEEP_SECRET', 'ADDED_SECRET'],
+    };
+    const payload = buildMacrodSyncPayload([renamed, renamed], {
+      updatedSlug: 'claude-gateway',
+      previousSlug: 'claude-proxy',
+      secretEnvVars: { ADDED_SECRET: 'brand-new-secret' },
+      removeSecretEnvKeys: ['PROXY_TOKEN'],
+      existingActiveProvider: 'claude-proxy',
+      existingLocalProviders: [localSnapshot],
+    });
+
+    expect(payload.providers).toHaveLength(1);
+    expect(payload.activeProvider).toBe('claude-gateway');
+    expect(payload.providers[0]?.models).toEqual([
+      'claude-opus-4-6',
+      'claude-sonnet-4-5',
+    ]);
+    expect(payload.providers[0]?.envVars).toEqual({
+      ANTHROPIC_BETA: 'interleaved-thinking',
+      KEEP_SECRET: 'keep-me-on-disk',
+      ADDED_SECRET: 'brand-new-secret',
+    });
+
+    // An unrelated edit on another provider also preserves existing secretEnvKeys on disk.
+    const untouchedPayload = buildMacrodSyncPayload([SAVED_PROXY], {
+      updatedSlug: 'other-provider',
+      existingLocalProviders: [localSnapshot],
+    });
+    expect(untouchedPayload.providers[0]?.envVars).toEqual({
+      ANTHROPIC_BETA: 'interleaved-thinking',
+      PROXY_TOKEN: 'old-secret-token',
+    });
   });
 
   it('merges desktop install status with backend ACP Registry entries and filters by search', () => {

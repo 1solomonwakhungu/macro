@@ -110,6 +110,7 @@ export function ModelSelector(props: ModelSelectorProps) {
         }
       }}
       compact={props.compact || isMobile()}
+      triggerLabel={selectedLabel()}
       ariaLabel={`Choose model, ${selectedLabel()}`}
       placement="top-end"
       footer={

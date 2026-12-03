@@ -1,4 +1,5 @@
 import type {
+  MacrodProviderSummary,
   MacrodProviderSyncEntry,
   MacrodRegistryAgentStatus,
   MacrodRegistryListOutput,
@@ -949,33 +950,156 @@ export function buildUpdateProviderPayload(
 }
 
 /**
+ * Upsert `next` into `instances`, replacing any existing item with the same
+ * `id` or `slug` in place and dropping duplicate entries so local `macrod`
+ * sync never submits duplicate provider IDs after a query invalidation refetch.
+ */
+export function upsertProviderInstance(
+  instances: readonly ProviderInstanceView[],
+  next: ProviderInstanceView
+): ProviderInstanceView[] {
+  const result: ProviderInstanceView[] = [];
+  let replaced = false;
+  for (const item of instances) {
+    if (item.id === next.id || item.slug === next.slug) {
+      if (!replaced) {
+        result.push(next);
+        replaced = true;
+      }
+      continue;
+    }
+    result.push(item);
+  }
+  if (!replaced) {
+    result.push(next);
+  }
+  return result;
+}
+
+function dedupeProviderInstancesBySlug(
+  instances: readonly ProviderInstanceView[]
+): ProviderInstanceView[] {
+  const deduped: ProviderInstanceView[] = [];
+  const indexBySlug = new Map<string, number>();
+  for (const instance of instances) {
+    const slug = instance.slug.trim();
+    if (!slug) continue;
+    const existingIndex = indexBySlug.get(slug);
+    if (existingIndex !== undefined) {
+      deduped[existingIndex] = instance;
+    } else {
+      indexBySlug.set(slug, deduped.length);
+      deduped.push(instance);
+    }
+  }
+  return deduped;
+}
+
+function buildSyncedModels(instance: ProviderInstanceView): string[] {
+  const seen = new Set<string>();
+  const models: string[] = [];
+  const defaultId = instance.defaultModelId?.trim();
+  if (defaultId) {
+    seen.add(defaultId);
+    models.push(defaultId);
+  }
+  for (const model of instance.customModels) {
+    const id = model.id.trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    models.push(id);
+  }
+  return models;
+}
+
+function buildSyncedEnvVars(
+  instance: ProviderInstanceView,
+  localEntry: MacrodProviderSummary | undefined,
+  options: {
+    isTarget: boolean;
+    secretEnvVars?: Record<string, string>;
+    removeSecretEnvKeys?: readonly string[];
+  }
+): Record<string, string> {
+  const envVars: Record<string, string> = { ...instance.envVars };
+  const removedKeys = new Set(
+    options.isTarget ? (options.removeSecretEnvKeys ?? []) : []
+  );
+
+  // Preserve locally stored secret env values from `macrod.toml` for keys
+  // still tracked in `instance.secretEnvKeys` so unrelated edits never wipe them.
+  if (localEntry) {
+    for (const secretKey of instance.secretEnvKeys) {
+      if (
+        !removedKeys.has(secretKey) &&
+        !Object.hasOwn(envVars, secretKey) &&
+        Object.hasOwn(localEntry.env_vars, secretKey)
+      ) {
+        const preserved = localEntry.env_vars[secretKey];
+        if (preserved !== undefined) {
+          envVars[secretKey] = preserved;
+        }
+      }
+    }
+  }
+
+  if (options.isTarget && options.secretEnvVars) {
+    for (const [key, value] of Object.entries(options.secretEnvVars)) {
+      envVars[key] = value;
+    }
+  }
+
+  return envVars;
+}
+
+/**
  * Build a `macrod providers set` sync payload from saved `ProviderInstanceView`
- * rows without ever wiping existing local API keys on untouched instances.
+ * rows without ever wiping existing local API keys or saved secret env vars on
+ * untouched instances.
  */
 export function buildMacrodSyncPayload(
   instances: readonly ProviderInstanceView[],
   options: {
     updatedSlug?: string;
+    previousSlug?: string;
     apiKey?: string;
     clearApiKey?: boolean;
+    secretEnvVars?: Record<string, string>;
+    removeSecretEnvKeys?: readonly string[];
     existingActiveProvider?: string | null;
+    existingLocalProviders?: readonly MacrodProviderSummary[];
   } = {}
 ): {
   activeProvider: string | null;
   providers: MacrodProviderSyncEntry[];
 } {
-  const entries: MacrodProviderSyncEntry[] = instances.map((instance) => {
+  const localBySlug = new Map<string, MacrodProviderSummary>();
+  for (const local of options.existingLocalProviders ?? []) {
+    localBySlug.set(local.id, local);
+  }
+
+  const deduped = dedupeProviderInstancesBySlug(instances);
+  const entries: MacrodProviderSyncEntry[] = deduped.map((instance) => {
     const isTarget =
       options.updatedSlug !== undefined &&
       instance.slug === options.updatedSlug;
+    const localEntry =
+      localBySlug.get(instance.slug) ??
+      (isTarget && options.previousSlug
+        ? localBySlug.get(options.previousSlug)
+        : undefined);
     const entry: MacrodProviderSyncEntry = {
       id: instance.slug,
       displayName: instance.displayName,
       harness: instance.harness,
       apiProtocol: instance.apiProtocol,
       baseUrl: instance.baseUrl ?? null,
-      envVars: instance.envVars,
-      models: instance.customModels.map((model) => model.id),
+      envVars: buildSyncedEnvVars(instance, localEntry, {
+        isTarget,
+        secretEnvVars: options.secretEnvVars,
+        removeSecretEnvKeys: options.removeSecretEnvKeys,
+      }),
+      models: buildSyncedModels(instance),
       defaultModel: instance.defaultModelId ?? null,
       enabled: instance.enabled,
     };
@@ -991,15 +1115,21 @@ export function buildMacrodSyncPayload(
     return entry;
   });
 
-  // Preserve the local daemon's active provider only if it still exists and
-  // remains enabled; otherwise clear it so `macrod providers set` accepts the sync.
+  // Follow a slug rename if the active provider itself was renamed; otherwise
+  // preserve the local daemon's active provider only while it still exists and
+  // remains enabled so `macrod providers set` never fails validation.
+  const requestedActive =
+    options.previousSlug &&
+    options.updatedSlug &&
+    options.existingActiveProvider === options.previousSlug
+      ? options.updatedSlug
+      : (options.existingActiveProvider ?? null);
   const active =
-    options.existingActiveProvider &&
+    requestedActive &&
     entries.some(
-      (entry) =>
-        entry.id === options.existingActiveProvider && entry.enabled !== false
+      (entry) => entry.id === requestedActive && entry.enabled !== false
     )
-      ? options.existingActiveProvider
+      ? requestedActive
       : null;
 
   return {

@@ -1,8 +1,10 @@
 import {
   currentModelId,
   DEFAULT_MODEL,
+  isCustomProviderModelId,
   Model,
   type TModel,
+  type WorkspaceModelId,
 } from '../constant/model';
 
 const MODEL_IDS: readonly string[] = Object.values(Model);
@@ -16,10 +18,26 @@ export const parseModel = (
   return MODEL_IDS.includes(id) ? (id as TModel) : undefined;
 };
 
-/** The selected model for a saved chat: draft, supported server model, default. */
+/**
+ * A built-in catalog model id (with retired ids upgraded) or a custom
+ * `<slug>/<model-id>` provider model id (excluding built-in gateway slugs
+ * `anthropic`, `openai`, and `google` so unknown/retired gateway ids still
+ * fall back cleanly).
+ */
+export const parseWorkspaceModel = (
+  value: string | null | undefined
+): WorkspaceModelId | undefined => {
+  if (!value) return undefined;
+  const builtIn = parseModel(value);
+  if (builtIn) return builtIn;
+  const trimmed = value.trim();
+  return isCustomProviderModelId(trimmed) ? trimmed : undefined;
+};
+
+/** The selected model for a saved chat: draft, supported server/custom model, default. */
 export function resolveChatInputModel(
   serverModel: string | null | undefined,
-  draftModel?: TModel
-): TModel {
-  return draftModel ?? parseModel(serverModel) ?? DEFAULT_MODEL;
+  draftModel?: WorkspaceModelId
+): WorkspaceModelId {
+  return draftModel ?? parseWorkspaceModel(serverModel) ?? DEFAULT_MODEL;
 }

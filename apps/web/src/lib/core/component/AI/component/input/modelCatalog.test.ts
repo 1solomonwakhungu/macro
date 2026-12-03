@@ -286,4 +286,32 @@ describe('custom user providers in model catalog', () => {
       )
     ).toEqual(['local-ollama/llama3.3']);
   });
+
+  it('keeps built-in models separate from custom provider options even when a custom provider is named Anthropic', () => {
+    const customNamedAnthropic: ProviderInstanceView = {
+      ...CLAUDE_PROXY,
+      slug: 'my-anthropic',
+      displayName: 'Anthropic',
+      defaultModelId: 'claude-sonnet-4-6',
+      customModels: [{ id: 'claude-sonnet-4-6', label: 'Sonnet 4.6 Proxy' }],
+    };
+    const merged = mergeCatalogModelOptions(
+      [{ id: 'anthropic/claude-sonnet-5-5', label: 'Sonnet 5.5' }],
+      providerInstancesToCatalogOptions([customNamedAnthropic])
+    );
+
+    const catalog = buildModelCatalog(merged, true);
+    const customGroups = catalog.providers
+      .map((group) => ({
+        ...group,
+        options: group.options.filter(isCustomProviderOption),
+      }))
+      .filter((group) => group.options.length > 0);
+
+    expect(customGroups).toHaveLength(1);
+    expect(customGroups[0]?.label).toBe('Anthropic');
+    expect(customGroups[0]?.options.map((option) => option.id)).toEqual([
+      'my-anthropic/claude-sonnet-4-6',
+    ]);
+  });
 });

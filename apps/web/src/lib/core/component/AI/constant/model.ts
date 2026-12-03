@@ -38,6 +38,11 @@ export type CustomProviderModelId = `${string}/${string}`;
 export type WorkspaceModelId = TModel | CustomProviderModelId;
 
 const BUILT_IN_MODEL_IDS: ReadonlySet<string> = new Set(Object.values(Model));
+const BUILT_IN_GATEWAY_SLUGS: ReadonlySet<string> = new Set([
+  'anthropic',
+  'openai',
+  'google',
+]);
 
 export function isBuiltInModel(id: string | null | undefined): id is TModel {
   return Boolean(id && BUILT_IN_MODEL_IDS.has(id));
@@ -45,7 +50,9 @@ export function isBuiltInModel(id: string | null | undefined): id is TModel {
 
 /**
  * Whether `id` is a custom provider-qualified model id (`<slug>/<model-id>`).
- * Excludes built-in `Model` ids and retired built-in ids.
+ * Excludes built-in `Model` ids, retired built-in ids, and built-in gateway
+ * prefixes (`anthropic`, `openai`, `google`) so unknown/retired gateway ids
+ * like `openai/gpt-4o` are never treated as custom providers.
  */
 export function isCustomProviderModelId(
   id: string | null | undefined
@@ -56,6 +63,7 @@ export function isCustomProviderModelId(
   const slash = id.indexOf('/');
   if (slash <= 0 || slash === id.length - 1) return false;
   const slug = id.slice(0, slash);
+  if (BUILT_IN_GATEWAY_SLUGS.has(slug)) return false;
   const modelId = id.slice(slash + 1).trim();
   return /^[a-z0-9][a-z0-9_-]{0,63}$/.test(slug) && modelId.length > 0;
 }

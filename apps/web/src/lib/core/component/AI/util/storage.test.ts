@@ -96,4 +96,19 @@ describe('chat input storage: model defaults', () => {
     });
     expect(getChatInputStoredState('chat-d').model).toBe(Model.gpt6Luna);
   });
+
+  it('preserves a custom provider <slug>/<model-id> model across saved drafts and chats', () => {
+    storeChatStateImmediate('chat-custom', {
+      model: 'claude-proxy/claude-sonnet-4-6',
+      input: 'draft',
+    });
+    const restored = getChatInputStoredState('chat-custom');
+    expect(restored.model).toBe('claude-proxy/claude-sonnet-4-6');
+    expect(getChatStoredModel('chat-custom')).toBe(
+      'claude-proxy/claude-sonnet-4-6'
+    );
+    expect(
+      resolveChatInputModel('claude-proxy/claude-sonnet-4-6', undefined)
+    ).toBe('claude-proxy/claude-sonnet-4-6');
+  });
 });

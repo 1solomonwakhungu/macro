@@ -3,7 +3,7 @@ import { DEFAULT_CHAT_NAME } from '@block-chat/definition';
 import type { BlockTool } from '@components/app/block-tool';
 import type { FileOperation } from '@components/app/split-layout/components/SplitFileMenu';
 import { useBlockId } from '@core/block';
-import type { Model } from '@core/component/AI/types';
+import type { WorkspaceModelId } from '@core/component/AI/types';
 import { getShareDrawerRecipientInput } from '@core/component/TopBar/ShareButton';
 import { useShareModal } from '@core/component/TopBar/shareModal';
 import { DEV_MODE_ENV } from '@core/constant/featureFlags';
@@ -15,7 +15,7 @@ import ChatDebugIcon from '@icon/system/regular/chat-text.svg';
 import type { Accessor } from 'solid-js';
 
 export interface ChatHeaderProps {
-  model: Model;
+  model: WorkspaceModelId;
   showStreamDebug?: Accessor<boolean>;
   toggleStreamDebug?: () => void;
 }

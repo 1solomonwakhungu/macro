@@ -10,6 +10,7 @@ import CursorIcon from '@icon/wide-cursor-ide.svg';
 import {
   isMacrodCommandUnavailable,
   type MacrodDetectedAgentsResponse,
+  type MacrodProviderSummary,
   type MacrodRegistryListOutput,
   macrodAcpRegistryInstall,
   macrodAcpRegistryList,
@@ -90,6 +91,7 @@ import {
   type MergedAcpRegistryAgent,
   mergeAcpRegistryCatalog,
   type ProviderFormPreset,
+  upsertProviderInstance,
 } from './providers/core/provider-form';
 import { RuntimePairingPage } from './RuntimePairingPage';
 import {
@@ -130,10 +132,10 @@ export function Harness(
     const list = providersQuery.data?.builtInHarnesses;
     return list && list.length > 0 ? list : BUILT_IN_HARNESSES_FALLBACK;
   });
+  const providersLoaded = () =>
+    providersQuery.isSuccess && !providersQuery.isPlaceholderData;
   const providerInstances = createMemo<ProviderInstanceView[]>(() =>
-    providersQuery.isSuccess && !providersQuery.isPlaceholderData
-      ? providersQuery.data.instances
-      : []
+    providersLoaded() ? (providersQuery.data?.instances ?? []) : []
   );
 
   // Desktop-only local macrod state (agent detection + ACP Registry install status).
@@ -218,31 +220,49 @@ export function Harness(
     }
   };
 
-  /** Best-effort sync to local macrod without wiping untouched local keys. */
+  /**
+   * Best-effort sync to local `macrod` without wiping untouched local API keys
+   * or saved secret env vars, skipped whenever the provider list has not loaded
+   * cleanly so an unloaded/errored empty list can never overwrite `macrod.toml`.
+   */
   const syncLocalMacrodProviders = async (
     nextInstances: readonly ProviderInstanceView[],
     options: {
       updatedSlug?: string;
+      previousSlug?: string;
       apiKey?: string;
       clearApiKey?: boolean;
+      secretEnvVars?: Record<string, string>;
+      removeSecretEnvKeys?: readonly string[];
     } = {}
   ) => {
-    if (!isDesktopPlatform() || !macrodAvailable()) return;
+    if (!isDesktopPlatform() || !macrodAvailable() || !providersLoaded())
+      return;
     try {
       let existingActiveProvider: string | null = null;
+      let existingLocalProviders: MacrodProviderSummary[] = [];
       try {
         const local = await macrodProvidersList();
         existingActiveProvider = local.active_provider;
+        existingLocalProviders = local.providers;
       } catch {
         // Fresh machine without macrod.toml yet.
       }
       const payload = buildMacrodSyncPayload(nextInstances, {
         ...options,
         existingActiveProvider,
+        existingLocalProviders,
       });
       await macrodProvidersSync(payload);
-    } catch {
-      // Backend save succeeded; local daemon sync stays best-effort.
+    } catch (error) {
+      if (isMacrodCommandUnavailable(error)) return;
+      console.warn('[providers] Local macrod provider sync failed:', error);
+      toast.alert(
+        failureMessage(
+          error,
+          'Saved to Macro, but local desktop provider sync failed.'
+        )
+      );
     }
   };
 
@@ -293,11 +313,12 @@ export function Harness(
         const created = await createProvider.mutateAsync(result.payload);
         setProviderDialog(undefined);
         toast.success(`${created.displayName} added`);
-        const nextList = [...providerInstances(), created];
+        const nextList = upsertProviderInstance(providerInstances(), created);
         fireAndForget(
           syncLocalMacrodProviders(nextList, {
             updatedSlug: created.slug,
             apiKey: result.plainApiKey,
+            secretEnvVars: result.secretEnvVars,
           }),
           'providers-macrod-sync'
         );
@@ -308,14 +329,28 @@ export function Harness(
         });
         setProviderDialog(undefined);
         toast.success(`${updated.displayName} updated`);
-        const nextList = providerInstances().map((item) =>
-          item.id === updated.id ? updated : item
-        );
+        const slugRenamed = result.previousSlug !== updated.slug;
+        if (
+          slugRenamed &&
+          result.hadApiKey &&
+          !result.clearApiKey &&
+          !result.plainApiKey &&
+          isDesktopPlatform() &&
+          macrodAvailable()
+        ) {
+          toast.alert(
+            'Slug changed — re-enter your API key if local desktop agents need it on this machine.'
+          );
+        }
+        const nextList = upsertProviderInstance(providerInstances(), updated);
         fireAndForget(
           syncLocalMacrodProviders(nextList, {
             updatedSlug: updated.slug,
+            previousSlug: result.previousSlug,
             apiKey: result.plainApiKey,
             clearApiKey: result.clearApiKey,
+            secretEnvVars: result.secretEnvVars,
+            removeSecretEnvKeys: result.removeSecretEnvKeys,
           }),
           'providers-macrod-sync'
         );
@@ -341,9 +376,7 @@ export function Harness(
           ? `${updated.displayName} enabled`
           : `${updated.displayName} disabled`
       );
-      const nextList = providerInstances().map((item) =>
-        item.id === updated.id ? updated : item
-      );
+      const nextList = upsertProviderInstance(providerInstances(), updated);
       fireAndForget(
         syncLocalMacrodProviders(nextList),
         'providers-macrod-sync'
@@ -385,7 +418,7 @@ export function Harness(
       await deleteProvider.mutateAsync(instance.id);
       toast.success(`${instance.displayName} deleted`);
       const nextList = providerInstances().filter(
-        (item) => item.id !== instance.id
+        (item) => item.id !== instance.id && item.slug !== instance.slug
       );
       fireAndForget(
         syncLocalMacrodProviders(nextList),
