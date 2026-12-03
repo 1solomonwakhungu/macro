@@ -46,12 +46,7 @@ const githubFaq = [
   },
   {
     q: 'Can I try Macro for free?',
-    a: (
-      <>
-        Yes. Macro has a free plan with usage limits. See{' '}
-        <a href="/pricing">plans and limits</a> for details.
-      </>
-    ),
+    a: 'Yes. GitHub pull requests and reviews are included in your Macro workspace.',
   },
 ];
 

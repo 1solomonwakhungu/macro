@@ -37,7 +37,7 @@ const faqItems = [
       <>
         Yes. Connect multiple accounts, view them together, or filter to one
         inbox. Choose which connected address to send from right in the
-        composer. Account limits depend on your <a href="/pricing">plan</a>.
+        composer.
       </>
     ),
   },
@@ -95,12 +95,7 @@ const faqItems = [
   },
   {
     q: 'Can I try Macro for free?',
-    a: (
-      <>
-        Yes. Macro has a free plan with usage limits. See{' '}
-        <a href="/pricing">plans and limits</a> for details.
-      </>
-    ),
+    a: 'Yes. Macro Mail is included with every workspace module.',
   },
 ];
 

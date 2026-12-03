@@ -75,12 +75,7 @@ const tasksFaq = [
   },
   {
     q: 'Can I try Macro for free?',
-    a: (
-      <>
-        Yes. Macro has a free plan with usage limits. See{' '}
-        <a href="/pricing">plans and limits</a> for details.
-      </>
-    ),
+    a: 'Yes. Macro Tasks is included in your Macro workspace.',
   },
 ];
 

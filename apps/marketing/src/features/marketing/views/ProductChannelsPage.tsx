@@ -108,12 +108,7 @@ export function RouteChannels() {
           },
           {
             q: 'Can I try Macro for free?',
-            a: (
-              <>
-                Yes. Macro has a free plan with usage limits. See{' '}
-                <a href="/pricing">plans and limits</a> for details.
-              </>
-            ),
+            a: 'Yes. Macro Chat is included in your Macro workspace.',
           },
         ]}
       />

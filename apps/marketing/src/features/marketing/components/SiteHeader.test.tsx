@@ -100,7 +100,7 @@ it('keeps the mobile guide visible until navigation is opened', () => {
   expect(screen.queryByRole('navigation')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
   expect(screen.getByRole('navigation')).toBeTruthy();
-  fireEvent.click(screen.getByRole('link', { name: 'Pricing' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Security' }));
   expect(screen.queryByRole('navigation')).toBeNull();
 });
 

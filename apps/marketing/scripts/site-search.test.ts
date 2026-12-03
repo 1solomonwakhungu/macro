@@ -58,7 +58,6 @@ it('includes features, comparisons, and standalone pages with unique destination
       '/calendar',
       '/posts/linear-alternative',
       '/posts/notion-alternative',
-      '/pricing',
       '/replace-apps',
       '/privacy',
       '/partners/terms',

@@ -113,7 +113,6 @@ const featureSources: Record<string, string> = {
 };
 const otherPages = [
   ['/', 'Home', 'Website', 'features/setup/Homepage.tsx'],
-  ['/pricing', 'Pricing', 'Website', 'app/routes/RoutePricing.tsx'],
   [
     '/replace-apps',
     'Replace 27+ apps',

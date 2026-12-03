@@ -170,7 +170,7 @@ export function SalesCalculator(props: {
       </div>
       <p class="sales-calc-note">
         Monthly per-seat prices, billed yearly, from each tool’s pricing page in{' '}
-        {PRICES_CHECKED}. Macro is priced at Pro, $40 a seat per month.
+        {PRICES_CHECKED}.
       </p>
     </div>
   );

@@ -357,8 +357,7 @@ export function SavingsCalculator(
           }
         >
           Estimates use published plans and count bundled apps once.
-        </Show>{' '}
-        Macro Pro is $40 per seat per month.
+        </Show>
       </p>
     </div>
   );

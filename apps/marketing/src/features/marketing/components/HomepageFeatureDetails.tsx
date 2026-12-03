@@ -10,8 +10,7 @@ export type ProductPagePath =
   | '/calls'
   | '/agents'
   | '/crm'
-  | '/github'
-  | '/pricing';
+  | '/github';
 
 /** Open the full product page through a normal same-tab link. */
 export function HomepageFeatureDetails(props: {

@@ -179,7 +179,6 @@ const agentGuides = guideNavigation.filter(
   (entry) => typeof entry !== 'string' && entry.group === 'Agent setup'
 );
 const moreLinks: { href: string; title: string; desktopOnly?: boolean }[] = [
-  { href: '/pricing', title: 'Pricing' },
   { href: '/docs/account/teams', title: 'Teams & Admin' },
   { href: '/docs/security', title: 'Security' },
   { href: '/docs/support', title: 'Get support' },

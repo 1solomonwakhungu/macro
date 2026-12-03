@@ -20,7 +20,7 @@ function renderSite() {
       <a href={DEMO_BOOKING_URL} target="_blank" rel="noreferrer">
         <span>Talk to us</span>
       </a>
-      <a href="/pricing">Pricing</a>
+      <a href="/email">Email</a>
       <DemoBookingDialog />
     </>
   ));
@@ -113,7 +113,7 @@ it('leaves new-tab clicks and other links to the browser', () => {
   expect(followsLink(link, { metaKey: true })).toBe(true);
   expect(followsLink(link, { ctrlKey: true })).toBe(true);
   expect(followsLink(link, { button: 1 })).toBe(true);
-  expect(followsLink(screen.getByRole('link', { name: 'Pricing' }))).toBe(true);
+  expect(followsLink(screen.getByRole('link', { name: 'Email' }))).toBe(true);
 
   expect(screen.queryByRole('dialog')).toBeNull();
 });
@@ -121,11 +121,18 @@ it('leaves new-tab clicks and other links to the browser', () => {
 it('lets both the label and arrow of a direct booking link open the hosted page', () => {
   renderSite();
   render(() => (
-    <a href={DEMO_BOOKING_URL} target="_blank" data-booking-direct="true">
+    <a
+      href={DEMO_BOOKING_URL}
+      target="_blank"
+      data-booking-direct="true"
+      rel="noopener"
+    >
       Get migration help <span aria-hidden="true">↗</span>
     </a>
   ));
-  expect(followsLink(screen.getByRole('link', { name: 'Get migration help' }))).toBe(true);
+  expect(
+    followsLink(screen.getByRole('link', { name: 'Get migration help' }))
+  ).toBe(true);
   expect(followsLink(screen.getByText('↗'))).toBe(true);
   expect(screen.queryByRole('dialog')).toBeNull();
 });
@@ -158,13 +165,10 @@ it('reports a demo booked in the dialog to Meta, and only from its own frame', a
   expect(analytics.trackMeta).not.toHaveBeenCalled();
 
   booked(frame.contentWindow);
-  expect(analytics.trackMeta).toHaveBeenCalledExactlyOnceWith(
-    'Lead',
-    {
-      content_name: 'demo_meeting',
-      content_category: 'cal_booking',
-      value: 100,
-      currency: 'USD',
-    }
-  );
+  expect(analytics.trackMeta).toHaveBeenCalledExactlyOnceWith('Lead', {
+    content_name: 'demo_meeting',
+    content_category: 'cal_booking',
+    value: 100,
+    currency: 'USD',
+  });
 });
