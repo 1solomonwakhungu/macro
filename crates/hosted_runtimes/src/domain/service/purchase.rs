@@ -10,7 +10,7 @@ use uuid::Uuid;
 use super::{Clock, ComputerError, ComputerService, computer_name, internal};
 use crate::domain::ids::ComputerId;
 use crate::domain::models::{NewReservation, Purchase, PurchaseRequest, Reservation, Reserved};
-use crate::domain::ports::{ComputerRepo, FleetAttachmentSource, PaidPlan, ReserveError};
+use crate::domain::ports::{ComputerRepo, FleetAttachmentSource, ReserveError};
 use crate::domain::telemetry::invite_purchase_phase;
 
 /// How long a reservation may stay unconverted before the confirm worker
@@ -22,10 +22,9 @@ pub const CONFIRM_DELAY: Duration = Duration::minutes(2);
 /// Reservations the confirm worker converts per pass.
 const CONFIRM_BATCH: u32 = 16;
 
-impl<Repo, Plan, Time, Attachment> ComputerService<Repo, Plan, Time, Attachment>
+impl<Repo, Time, Attachment> ComputerService<Repo, Time, Attachment>
 where
     Repo: ComputerRepo,
-    Plan: PaidPlan,
     Time: Clock,
     Attachment: FleetAttachmentSource,
 {
@@ -79,13 +78,6 @@ where
         let span = tracing::Span::current();
         let name = computer_name(request.name.as_deref())?;
         let entry = &self.offer;
-        // Computers are for paying teams: refused before anything is reserved.
-        invite_purchase_phase(
-            agent.is_some(),
-            "paid_plan",
-            self.plan.require_paid_plan(request.team_id),
-        )
-        .await?;
 
         let now = self.clock.now();
         let reserved = self

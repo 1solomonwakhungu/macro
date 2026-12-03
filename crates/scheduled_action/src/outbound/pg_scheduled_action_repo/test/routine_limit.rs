@@ -1,7 +1,7 @@
 use super::*;
 use ai_billing::PlanTier;
 
-const FREE: RoutineLimit = RoutineLimit::for_plan(PlanTier::Free);
+const LIMIT: RoutineLimit = RoutineLimit::with_max_active(PlanTier::Free, 10);
 
 async fn owned_rows(pool: &PgPool, owner: &str) -> i64 {
     sqlx::query_scalar!(
@@ -21,18 +21,31 @@ fn limit_reached(error: &anyhow::Error) -> bool {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn free_plan_allows_more_than_ten_active_routines(pool: PgPool) {
+    insert_user(&pool, USER_A).await;
+    let repo = test_repo(pool.clone());
+    let free = RoutineLimit::for_plan(PlanTier::Free);
+    for _ in 0..11 {
+        repo.create_action(sample_action(user_owner(USER_A), "active"), Some(free))
+            .await
+            .unwrap();
+    }
+    assert_eq!(owned_rows(&pool, USER_A).await, 11);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn an_active_create_at_the_limit_writes_nothing(pool: PgPool) {
     insert_user(&pool, USER_A).await;
     insert_user(&pool, USER_B).await;
     let repo = test_repo(pool.clone());
     for _ in 0..10 {
-        repo.create_action(sample_action(user_owner(USER_A), "active"), Some(FREE))
+        repo.create_action(sample_action(user_owner(USER_A), "active"), Some(LIMIT))
             .await
             .unwrap();
     }
 
     let error = repo
-        .create_action(sample_action(user_owner(USER_A), "eleventh"), Some(FREE))
+        .create_action(sample_action(user_owner(USER_A), "eleventh"), Some(LIMIT))
         .await
         .unwrap_err();
     assert!(limit_reached(&error));
@@ -48,7 +61,7 @@ async fn an_active_create_at_the_limit_writes_nothing(pool: PgPool) {
     )
     .await
     .unwrap();
-    repo.create_action(sample_action(user_owner(USER_B), "other"), Some(FREE))
+    repo.create_action(sample_action(user_owner(USER_B), "other"), Some(LIMIT))
         .await
         .unwrap();
     assert_eq!(owned_rows(&pool, USER_A).await, 11);
@@ -77,13 +90,13 @@ async fn paused_and_finished_routines_do_not_count(pool: PgPool) {
     .await
     .unwrap();
     for _ in 0..10 {
-        repo.create_action(sample_action(user_owner(USER_A), "active"), Some(FREE))
+        repo.create_action(sample_action(user_owner(USER_A), "active"), Some(LIMIT))
             .await
             .unwrap();
     }
 
     let error = repo
-        .create_action(sample_action(user_owner(USER_A), "eleventh"), Some(FREE))
+        .create_action(sample_action(user_owner(USER_A), "eleventh"), Some(LIMIT))
         .await
         .unwrap_err();
     assert!(limit_reached(&error));
@@ -93,17 +106,17 @@ async fn paused_and_finished_routines_do_not_count(pool: PgPool) {
 async fn an_event_routine_counts_without_a_next_run(pool: PgPool) {
     insert_user(&pool, USER_A).await;
     let repo = test_repo(pool.clone());
-    repo.create_action(event_action(), Some(FREE))
+    repo.create_action(event_action(), Some(LIMIT))
         .await
         .unwrap();
     for _ in 0..9 {
-        repo.create_action(sample_action(user_owner(USER_A), "active"), Some(FREE))
+        repo.create_action(sample_action(user_owner(USER_A), "active"), Some(LIMIT))
             .await
             .unwrap();
     }
 
     let error = repo
-        .create_action(sample_action(user_owner(USER_A), "eleventh"), Some(FREE))
+        .create_action(sample_action(user_owner(USER_A), "eleventh"), Some(LIMIT))
         .await
         .unwrap_err();
     assert!(limit_reached(&error));
@@ -124,7 +137,7 @@ async fn enabling_at_the_limit_leaves_the_routine_paused(pool: PgPool) {
         .await
         .unwrap();
     for _ in 0..10 {
-        repo.create_action(sample_action(user_owner(USER_A), "active"), Some(FREE))
+        repo.create_action(sample_action(user_owner(USER_A), "active"), Some(LIMIT))
             .await
             .unwrap();
     }
@@ -134,7 +147,7 @@ async fn enabling_at_the_limit_leaves_the_routine_paused(pool: PgPool) {
         configuration_revision: paused.configuration_revision.next().unwrap(),
         ..paused.clone()
     };
-    let error = repo.update_action(enabled, Some(FREE)).await.unwrap_err();
+    let error = repo.update_action(enabled, Some(LIMIT)).await.unwrap_err();
     assert!(limit_reached(&error));
     let stored = repo.get_action(&paused.id.unwrap()).await.unwrap().unwrap();
     assert!(!stored.enabled);
@@ -156,7 +169,7 @@ async fn an_activation_waits_for_one_in_flight_and_then_counts_it(pool: PgPool) 
         .await
         .unwrap();
     for _ in 0..9 {
-        repo.create_action(sample_action(user_owner(USER_A), "active"), Some(FREE))
+        repo.create_action(sample_action(user_owner(USER_A), "active"), Some(LIMIT))
             .await
             .unwrap();
     }
@@ -165,7 +178,7 @@ async fn an_activation_waits_for_one_in_flight_and_then_counts_it(pool: PgPool) 
     // slot and not yet committed.
     let paused_id = paused.id.unwrap();
     let mut in_flight = pool.begin().await.unwrap();
-    check_active_limit(&mut in_flight, USER_A, paused_id, FREE)
+    check_active_limit(&mut in_flight, USER_A, paused_id, LIMIT)
         .await
         .unwrap();
     sqlx::query!(
@@ -179,7 +192,7 @@ async fn an_activation_waits_for_one_in_flight_and_then_counts_it(pool: PgPool) 
     let creating_repo = test_repo(pool.clone());
     let mut creating = tokio::spawn(async move {
         creating_repo
-            .create_action(sample_action(user_owner(USER_A), "racing"), Some(FREE))
+            .create_action(sample_action(user_owner(USER_A), "racing"), Some(LIMIT))
             .await
     });
     assert!(

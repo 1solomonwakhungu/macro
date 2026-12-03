@@ -84,13 +84,12 @@ pub struct ScheduledActionServiceImpl<
     plans: Plans,
 }
 
-/// Composition without plan lookups: every owner gets the Free routine
-/// limit, so a host that forgets to wire plans fails closed.
+/// Composition default: every owner receives the unrestricted routine limit.
 pub struct FreePlans;
 
 impl RoutinePlans for FreePlans {
     async fn plan(&self, _owner: &MacroUserIdStr<'static>) -> Result<PlanTier> {
-        Ok(PlanTier::Free)
+        Ok(PlanTier::Max)
     }
 }
 

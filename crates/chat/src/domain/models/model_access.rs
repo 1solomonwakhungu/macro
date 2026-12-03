@@ -63,9 +63,9 @@ impl utoipa::PartialSchema for FreeTierModel {
     fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
         utoipa::openapi::schema::ObjectBuilder::new()
             .schema_type(utoipa::openapi::schema::Type::String)
-            .enum_values(Some([FREE_MODEL]))
+            .enum_values(Some(CHAT_MODELS.iter().copied()))
             .description(Some(
-                "A `provider/model` id every user may request without professional features.",
+                "A `provider/model` id available to every authenticated user.",
             ))
             .into()
     }

@@ -6,7 +6,7 @@ use hosted_runtimes::domain::{
     agent::ComputerAgents,
     lifecycle::Rejected,
     models::{self, FleetAttachment},
-    ports::{ComputerRepo, FleetAttachmentSource, PaidPlan},
+    ports::{ComputerRepo, FleetAttachmentSource},
     runtime_update::RuntimeUpdates,
     service::{Clock, ComputerError, ComputerService},
 };
@@ -22,19 +22,14 @@ use crate::domain::ports::Computers;
 mod test;
 
 /// Buys and reads agents' computers with the computer service.
-pub struct HostedRuntimesComputers<Repo, Plan, Time, Attachment, Agents> {
-    service: Arc<ComputerService<Repo, Plan, Time, Attachment>>,
+pub struct HostedRuntimesComputers<Repo, Time, Attachment, Agents> {
+    service: Arc<ComputerService<Repo, Time, Attachment>>,
     agents: Agents,
 }
 
-impl<Repo, Plan, Time, Attachment, Agents>
-    HostedRuntimesComputers<Repo, Plan, Time, Attachment, Agents>
-{
+impl<Repo, Time, Attachment, Agents> HostedRuntimesComputers<Repo, Time, Attachment, Agents> {
     /// Wrap the computer service and the agent links.
-    pub fn new(
-        service: Arc<ComputerService<Repo, Plan, Time, Attachment>>,
-        agents: Agents,
-    ) -> Self {
+    pub fn new(service: Arc<ComputerService<Repo, Time, Attachment>>, agents: Agents) -> Self {
         Self { service, agents }
     }
 }
@@ -50,7 +45,6 @@ fn purchase_error(error: ComputerError) -> TeamAgentError {
         ComputerError::PurchaseKeyConflict => TeamAgentError::ComputerUnavailable(
             "this invite was already used for a different purchase".to_owned(),
         ),
-        ComputerError::PaidPlan(plan) => TeamAgentError::ComputerUnavailable(plan.to_string()),
         other => TeamAgentError::internal(other),
     }
 }
@@ -109,11 +103,10 @@ fn computer_state(
     }
 }
 
-impl<Repo, Plan, Time, Attachment, Agents> Computers
-    for HostedRuntimesComputers<Repo, Plan, Time, Attachment, Agents>
+impl<Repo, Time, Attachment, Agents> Computers
+    for HostedRuntimesComputers<Repo, Time, Attachment, Agents>
 where
     Repo: ComputerRepo + RuntimeUpdates,
-    Plan: PaidPlan,
     Time: Clock,
     Attachment: FleetAttachmentSource,
     Agents: ComputerAgents,

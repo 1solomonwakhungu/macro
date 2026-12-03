@@ -474,21 +474,18 @@ each run.
 - Change dispatch behavior: `src/outbound/pg_polling_dispatcher.rs` /
   `src/outbound/tokio_dispatcher.rs` → `src/domain/execution.rs`.
 
-- Active routines are capped by the owner's plan (`domain/routine_limit.rs`):
-  Free 10, Pro 1,000, Business 3,000, Max 10,000, enterprise teams as Max.
-  Active means `ScheduledAction::is_active`: enabled, and watching events or
-  holding a next run. Only a write that makes a routine active is checked
-  (create, enable, or rescheduling a finished one-off), through the
-  `RoutinePlans` port (`outbound/routine_plans.rs` calls
-  `EntitlementSource::user_plan`, so it does a single-row team-seat check
-  without loading a team's roster; defaults to `FreePlans` so an unwired host
-  fails closed). `PgScheduledActionRepo` takes a transaction-scoped advisory
+- Active routines use a flat 10,000 cap for all plans
+  (`domain/routine_limit.rs`): there is no free-tier plan gate. Active means
+  `ScheduledAction::is_active`: enabled, and watching events or holding a next
+  run. Only a write that makes a routine active is checked (create, enable, or
+  rescheduling a finished one-off), through the `RoutinePlans` port
+  (`outbound/routine_plans.rs` provides `UnrestrictedRoutinePlans`, returning
+  `PlanTier::Max`). `PgScheduledActionRepo` takes a transaction-scoped advisory
   lock per owner and runs a bounded count (`LIMIT limit`) backed by the
   partial index `scheduled_action_active_owner_idx` so concurrent activations
-  cannot pass the cap and finished one-time routines are never scanned.
-  Refusal is 402 with `RoutineLimitErrorBody` (`code: "routine_limit_reached"`,
-  distinct from AI allowance codes). Paused saves, edits to already-active
-  routines, pauses, and deletes never look up a plan or hit the cap.
+  cannot pass the cap and finished one-time routines are never scanned. Paused
+  saves, edits to already-active routines, pauses, and deletes never hit the
+  cap.
 
 ## Checks
 

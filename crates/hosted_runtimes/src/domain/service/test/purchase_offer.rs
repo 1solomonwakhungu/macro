@@ -12,7 +12,6 @@ async fn the_offer_is_the_computer_with_its_specs_and_no_price() {
             awake_units: Some(1),
             ..FakeRepo::default()
         },
-        FakePlan::default(),
         FixedClock,
         StaticFleetAttachment(FleetAttachment::Attached),
     )
@@ -29,27 +28,4 @@ async fn the_offer_is_the_computer_with_its_specs_and_no_price() {
             "soldOut": false,
         })
     );
-    assert_eq!(*service.plan.checks.lock().unwrap(), vec![TEAM]);
-}
-
-#[tokio::test]
-async fn the_offer_is_refused_to_a_team_on_a_trial() {
-    let service = ComputerService::new(
-        FakeRepo {
-            sold_units: 9,
-            ..FakeRepo::default()
-        },
-        FakePlan {
-            on_trial: AtomicBool::new(true),
-            ..FakePlan::default()
-        },
-        FixedClock,
-        StaticFleetAttachment(FleetAttachment::Attached),
-    )
-    .with_rollout(rollout::enabled_rollout());
-
-    assert!(matches!(
-        service.offer_for(TEAM, admin()).await,
-        Err(ComputerError::PaidPlan(PaidPlanError::TeamOnTrial))
-    ));
 }

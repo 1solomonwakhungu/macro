@@ -7,7 +7,7 @@ proptest::proptest! {
         runtime.block_on(async {
             let service = ComputerService::new(
                 FakeRepo { sold_units: 9, ..FakeRepo::default() },
-                FakePlan::default(), FixedClock,
+                FixedClock,
                 StaticFleetAttachment(FleetAttachment::Attached),
             );
             for index in 0..purchases {
@@ -44,7 +44,6 @@ async fn the_offer_is_sold_out_while_no_host_can_sell_a_computer() {
                 awake_units: Some(awake_units),
                 ..FakeRepo::default()
             },
-            FakePlan::default(),
             FixedClock,
             StaticFleetAttachment(FleetAttachment::Attached),
         )
@@ -72,7 +71,6 @@ async fn a_host_that_cannot_run_a_computer_awake_sells_none() {
             awake_units: Some(0),
             ..FakeRepo::default()
         },
-        FakePlan::default(),
         FixedClock,
         StaticFleetAttachment(FleetAttachment::Attached),
     )

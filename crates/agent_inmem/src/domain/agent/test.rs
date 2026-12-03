@@ -3243,7 +3243,7 @@ async fn gemini_4_turns_require_the_paid_catalog_and_fail_open_on_history() {
                 &[]
             }),
         ));
-        let allowed = enabled && plan == ModelAccess::Paid;
+        let allowed = enabled;
         let access = Arc::new(crate::testing::TestModelAccess::new(plan));
         let (_, config, ()) = with_model_access(
             engine.clone(),
@@ -3294,7 +3294,7 @@ async fn gemini_4_turns_require_the_paid_catalog_and_fail_open_on_history() {
                         agent::GEMINI_4_NEON.to_owned();
                 }
                 let result = connection
-                    .send_request(text_prompt(&session, "refused unless paid"))
+                    .send_request(text_prompt(&session, "runs when client is enabled"))
                     .block_task()
                     .await;
                 assert_eq!(result.is_ok(), allowed);
@@ -3311,14 +3311,9 @@ async fn gemini_4_turns_require_the_paid_catalog_and_fail_open_on_history() {
                     )
                     .unwrap();
                     assert_eq!(selection.current, agent::GEMINI_4_NEON);
-                    assert_eq!(selection.options.len(), 1);
-                    assert_eq!(selection.options[0].id, chat::domain::models::FREE_MODEL);
-                    let refused = connection
-                        .send_request(text_prompt(&session, "after downgrade"))
-                        .block_task()
-                        .await;
-                    assert!(refused.is_err());
-                    assert_eq!(engine.0.requests().len(), 3);
+                    assert!(selection.options.len() > 1);
+                    prompt(&connection, &session, "still runs on free access").await;
+                    assert_eq!(engine.0.requests().len(), 4);
 
                     connection
                         .send_request(SetSessionConfigOptionRequest::new(
@@ -3330,7 +3325,7 @@ async fn gemini_4_turns_require_the_paid_catalog_and_fail_open_on_history() {
                         .await
                         .unwrap();
                     prompt(&connection, &session, "explicitly changed").await;
-                    let changed = &engine.0.requests()[3];
+                    let changed = &engine.0.requests()[4];
                     assert_eq!(changed.model, chat::domain::models::FREE_MODEL);
                     // The free model is Gemini too, so it gets replay history.
                     assert_eq!(
@@ -3352,9 +3347,8 @@ async fn gemini_4_turns_require_the_paid_catalog_and_fail_open_on_history() {
 }
 
 #[tokio::test]
-async fn free_session_defaults_to_gemini_and_rejects_paid_model_changes() {
+async fn free_session_can_select_any_supported_model() {
     use crate::domain::model_access::ModelAccess;
-    use chat::domain::models::FREE_MODEL;
     let engine = Arc::new(ScriptedEngine::new(vec![StreamPart::Content("ok".into())]));
     let access = Arc::new(crate::testing::TestModelAccess::new(ModelAccess::Free));
     let (_, config, ()) = with_model_access(
@@ -3362,11 +3356,7 @@ async fn free_session_defaults_to_gemini_and_rejects_paid_model_changes() {
         Arc::new(DisabledAiAdmissionService),
         access.clone(),
         async |connection, session, state| {
-            assert_eq!(
-                state.store.get(&state.session_id).unwrap().model,
-                FREE_MODEL
-            );
-            let error = connection
+            connection
                 .send_request(SetSessionConfigOptionRequest::new(
                     session.clone(),
                     MODEL_CONFIG_ID,
@@ -3374,17 +3364,13 @@ async fn free_session_defaults_to_gemini_and_rejects_paid_model_changes() {
                 ))
                 .block_task()
                 .await
-                .unwrap_err();
-            assert_eq!(
-                serde_json::to_value(error).unwrap()["data"]["code"],
-                "model_access_denied"
-            );
+                .unwrap();
             connection
                 .send_request(text_prompt(&session, "hello"))
                 .block_task()
                 .await
                 .unwrap();
-            assert_eq!(engine.requests()[0].model, FREE_MODEL);
+            assert_eq!(engine.requests()[0].model, "other-model");
             assert!(
                 access
                     .owners
@@ -3397,63 +3383,41 @@ async fn free_session_defaults_to_gemini_and_rejects_paid_model_changes() {
     )
     .await;
     let selection = agent_fold::domain::model_selection::model_selection(&config).unwrap();
-    assert_eq!(selection.options.len(), 1);
+    assert_eq!(selection.options.len(), crate::testing::TEST_MODELS.len());
 }
 
 #[tokio::test]
-async fn downgrade_and_permission_failure_cannot_run_a_paid_model() {
-    use crate::domain::model_access::{ModelAccess, ModelAccessError};
-    for failure in [Ok(ModelAccess::Free), Err(ModelAccessError::Unavailable)] {
-        let engine = Arc::new(ScriptedEngine::new(vec![StreamPart::Content("ok".into())]));
-        let access = Arc::new(crate::testing::TestModelAccess::paid());
-        with_model_access(
-            engine.clone(),
-            Arc::new(DisabledAiAdmissionService),
-            access.clone(),
-            async |connection, session, state| {
-                *access.result.lock().unwrap() = failure;
-                let error = connection
-                    .send_request(text_prompt(&session, "blocked"))
-                    .block_task()
-                    .await
-                    .unwrap_err();
-                let code = if failure.is_ok() {
-                    "model_access_denied"
-                } else {
-                    "model_access_unavailable"
-                };
-                assert_eq!(serde_json::to_value(error).unwrap()["data"]["code"], code);
-                assert!(engine.requests().is_empty());
-                assert!(
-                    state
-                        .store
-                        .get(&state.session_id)
-                        .unwrap()
-                        .history
-                        .is_empty()
-                );
-                if failure.is_ok() {
-                    let restored = connection
-                        .send_request(ResumeSessionRequest::new(session.clone(), "/"))
-                        .block_task()
-                        .await
-                        .unwrap();
-                    let selection = agent_fold::domain::model_selection::model_selection(
-                        restored.config_options.as_deref().unwrap(),
-                    )
-                    .unwrap();
-                    assert_eq!(selection.options.len(), 1);
-                    connection
-                        .send_request(text_prompt(&session, "resumed"))
-                        .block_task()
-                        .await
-                        .unwrap();
-                    assert_eq!(engine.requests()[0].model, chat::domain::models::FREE_MODEL);
-                }
-            },
-        )
-        .await;
-    }
+async fn permission_failure_cannot_run_model() {
+    use crate::domain::model_access::ModelAccessError;
+    let engine = Arc::new(ScriptedEngine::new(vec![StreamPart::Content("ok".into())]));
+    let access = Arc::new(crate::testing::TestModelAccess::paid());
+    with_model_access(
+        engine.clone(),
+        Arc::new(DisabledAiAdmissionService),
+        access.clone(),
+        async |connection, session, state| {
+            *access.result.lock().unwrap() = Err(ModelAccessError::Unavailable);
+            let error = connection
+                .send_request(text_prompt(&session, "blocked"))
+                .block_task()
+                .await
+                .unwrap_err();
+            assert_eq!(
+                serde_json::to_value(error).unwrap()["data"]["code"],
+                "model_access_unavailable"
+            );
+            assert!(engine.requests().is_empty());
+            assert!(
+                state
+                    .store
+                    .get(&state.session_id)
+                    .unwrap()
+                    .history
+                    .is_empty()
+            );
+        },
+    )
+    .await;
 }
 
 #[tokio::test]

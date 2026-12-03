@@ -31,7 +31,6 @@ fn disabled_rollout() -> ComputerRollout {
 async fn purchase_for_team_refuses_flag_off_before_reserving() {
     let service = ComputerService::new(
         FakeRepo::default(),
-        FakePlan::default(),
         FixedClock,
         StaticFleetAttachment(FleetAttachment::Attached),
     )
@@ -46,14 +45,12 @@ async fn purchase_for_team_refuses_flag_off_before_reserving() {
         .await;
     assert!(matches!(result, Err(ComputerError::RolloutDisabled)));
     assert!(service.repo.computers.lock().unwrap().is_empty());
-    assert!(service.plan.checks.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
-async fn offers_refuse_flag_off_before_the_plan_is_read() {
+async fn offers_refuse_flag_off() {
     let service = ComputerService::new(
         FakeRepo::default(),
-        FakePlan::default(),
         FixedClock,
         StaticFleetAttachment(FleetAttachment::Attached),
     )
@@ -67,11 +64,10 @@ async fn offers_refuse_flag_off_before_the_plan_is_read() {
             .await,
         Err(ComputerError::RolloutDisabled)
     ));
-    assert!(service.plan.checks.lock().unwrap().is_empty());
 }
 
 async fn existing_computer_with_flag_off() -> (
-    ComputerService<FakeRepo, FakePlan, FixedClock, StaticFleetAttachment>,
+    ComputerService<FakeRepo, FixedClock, StaticFleetAttachment>,
     ComputerId,
 ) {
     let service = ComputerService::new(
@@ -79,7 +75,6 @@ async fn existing_computer_with_flag_off() -> (
             sold_units: 9,
             ..FakeRepo::default()
         },
-        FakePlan::default(),
         FixedClock,
         StaticFleetAttachment(FleetAttachment::Attached),
     )

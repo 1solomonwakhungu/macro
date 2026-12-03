@@ -8,7 +8,6 @@ async fn quarantine_is_visible_only_to_its_team_and_refuses_lifecycle_commands()
             sold_units: 8,
             ..FakeRepo::default()
         },
-        FakePlan::default(),
         FixedClock,
         StaticFleetAttachment(FleetAttachment::Attached),
     );

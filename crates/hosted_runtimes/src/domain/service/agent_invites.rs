@@ -6,7 +6,7 @@ use super::{Clock, ComputerError, ComputerService, internal};
 use crate::domain::agent::ComputerAgents;
 use crate::domain::lifecycle::{AGENT_UNDO_BACKOFF, Effect, EffectWorker, backoff};
 use crate::domain::ports::{
-    AgentInvites, ComputerRepo, FleetAttachmentSource, HostScope, PaidPlan, PendingEffect,
+    AgentInvites, ComputerRepo, FleetAttachmentSource, HostScope, PendingEffect,
 };
 
 /// Effects one pass takes.
@@ -16,10 +16,9 @@ const AGENT_LEASE: chrono::Duration = chrono::Duration::minutes(2);
 /// Attempts before an undo is given up and paged.
 pub const MAX_AGENT_ATTEMPTS: u32 = 10;
 
-impl<Repo, Plan, Time, Attachment> ComputerService<Repo, Plan, Time, Attachment>
+impl<Repo, Time, Attachment> ComputerService<Repo, Time, Attachment>
 where
     Repo: ComputerRepo + ComputerAgents,
-    Plan: PaidPlan,
     Time: Clock,
     Attachment: FleetAttachmentSource,
 {

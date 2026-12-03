@@ -1,23 +1,5 @@
 use super::*;
 
-/// The web app shows a trial team why it cannot buy, so the error carries a
-/// stable code beside its message.
-#[tokio::test]
-async fn a_trialing_team_gets_a_coded_forbidden() {
-    let response = ComputersHttpError::from(ComputerError::PaidPlan(PaidPlanError::TeamOnTrial))
-        .into_response();
-    assert_eq!(response.status(), StatusCode::FORBIDDEN);
-    let body = axum::body::to_bytes(response.into_body(), 1024)
-        .await
-        .unwrap();
-    let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(body["code"], "team_on_trial");
-    assert_eq!(
-        body["message"],
-        "Computers are available on paid plans. Your team is on a trial."
-    );
-}
-
 /// A purchase refused for lack of room carries a stable code the buy dialog
 /// shows its own way.
 #[tokio::test]
@@ -322,7 +304,6 @@ async fn listing_answers_with_the_teams_rows_while_the_fleet_is_detached() {
     let (with_computer, id) = detached_router_service(false).await;
     let without = std::sync::Arc::new(crate::domain::service::ComputerService::new(
         crate::domain::fakes::FakeRepo::default(),
-        crate::domain::service::test::FakePlan::default(),
         crate::domain::fakes::FixedClock,
         crate::domain::ports::StaticFleetAttachment(
             crate::domain::models::FleetAttachment::Detached,
@@ -376,7 +357,6 @@ async fn the_offer_is_for_every_member() {
                     sold_units: 9,
                     ..crate::domain::fakes::FakeRepo::default()
                 },
-                crate::domain::service::test::FakePlan::default(),
                 crate::domain::fakes::FixedClock,
                 crate::domain::ports::StaticFleetAttachment(
                     crate::domain::models::FleetAttachment::Attached,
@@ -401,8 +381,6 @@ async fn the_offer_is_for_every_member() {
             .await
             .unwrap();
         assert_eq!(response.status(), expected, "{role:?}");
-        let read = !crate::domain::service::test::availability::plan_checks(&service).is_empty();
-        assert_eq!(read, expected == StatusCode::OK, "{role:?}");
     }
 }
 
@@ -442,7 +420,6 @@ async fn finishing_setup_follows_the_team_admin_role_not_the_buyer() {
         );
         let service = Arc::new(ComputerService::new(
             repo,
-            crate::domain::service::test::FakePlan::default(),
             crate::domain::fakes::FixedClock,
             crate::domain::ports::StaticFleetAttachment(
                 crate::domain::models::FleetAttachment::Attached,
@@ -497,7 +474,6 @@ async fn usage_answers_a_member_with_each_computers_latest_reading_and_day() {
     );
     let service = Arc::new(crate::domain::service::ComputerService::new(
         repo,
-        crate::domain::service::test::FakePlan::default(),
         crate::domain::fakes::FixedClock,
         crate::domain::ports::StaticFleetAttachment(
             crate::domain::models::FleetAttachment::Detached,
@@ -545,7 +521,6 @@ fn attached_router() -> Router {
                 sold_units: 9,
                 ..crate::domain::fakes::FakeRepo::default()
             },
-            crate::domain::service::test::FakePlan::default(),
             crate::domain::fakes::FixedClock,
             crate::domain::ports::StaticFleetAttachment(
                 crate::domain::models::FleetAttachment::Attached,

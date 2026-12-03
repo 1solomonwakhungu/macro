@@ -3,10 +3,8 @@
 ## What it is
 
 Part of agent teammates: their wakes, the runs of their brain, by the server's
-clock. What a teammate costs is not measured here: its model calls are priced
-at API prices in `ai_usage` and charged by `ai_billing` like any seat's. A
-spending limit (next) lets a wake that was running when the limit was reached
-finish.
+clock. What a teammate costs is not measured here: its model calls are recorded
+at API prices in `ai_usage` for observability, without billing gates.
 
 ## How it works
 

@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::models::{CHAT_MODELS, RETIRED_MODELS, current_model};
+use crate::domain::models::{CHAT_MODELS, FREE_MODEL, RETIRED_MODELS, current_model};
 
 const SONNET_5_5: &str = "anthropic/claude-sonnet-5-5";
 const OPUS_5_5: &str = "anthropic/claude-opus-5-5";
@@ -14,26 +14,18 @@ const OPUS_5: &str = "anthropic/claude-opus-5";
 const FABLE_5_1: &str = "anthropic/claude-fable-5-1";
 
 #[test]
-fn free_user_only_has_the_free_model() {
+fn every_user_has_full_model_access() {
     let svc = ModelAccessServiceImpl;
-    assert_eq!(svc.best_model(false), FREE_MODEL);
-    assert!(svc.has_access(false, FREE_MODEL));
-    assert_eq!(FREE_MODEL, GEMINI_HYDROGEN);
-    assert!(svc.has_access(false, GEMINI_HYDROGEN));
-    assert!(!svc.has_access(false, HAIKU_5_5));
-    assert!(!svc.has_access(false, "unknown/model"));
-    assert!(!svc.has_access(false, OPUS_5_5));
-    assert!(!svc.has_access(false, SONNET_5_5));
-    assert!(!svc.has_access(false, GPT_6_2_SOL));
-}
-
-#[test]
-fn professional_user_has_everything() {
-    let svc = ModelAccessServiceImpl;
-    assert_eq!(svc.best_model(true), SONNET_5_5);
+    assert_eq!(svc.best_model(false), PAID_DEFAULT_MODEL);
+    assert_eq!(svc.best_model(true), PAID_DEFAULT_MODEL);
     for model in CHAT_MODELS {
+        assert!(svc.has_access(false, model), "{model}");
         assert!(svc.has_access(true, model), "{model}");
     }
+    assert!(svc.has_access(false, HAIKU_5_5));
+    assert!(svc.has_access(false, OPUS_5_5));
+    assert!(svc.has_access(false, SONNET_5_5));
+    assert!(svc.has_access(false, GPT_6_2_SOL));
 }
 
 #[test]

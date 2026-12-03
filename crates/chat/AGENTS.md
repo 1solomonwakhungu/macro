@@ -47,10 +47,9 @@ adapters, and lifecycle events. See `README.md` for the Kafka event schema.
   `null`, and `project_id: ""` means "removed from its project" (see `README.md`).
 - Sharing a chat with a team is gated through `SharePermission.team_share_*` and
   only the persisted owner may set `teamShareAccessLevel`.
-- `FREE_MODEL` is published as the `FreeTierModel` OpenAPI schema; the web
-  client's free tier is generated from it. After changing it, run
-  `bun run gen-api document-cognition` in `apps/web`, update the web model
-  catalog if the id is new (`agent_harness_service` tests the published schema).
+- `FreeTierModel` publishes all `CHAT_MODELS` in OpenAPI so all chat models
+  are unlocked regardless of plan tier (`agent_harness_service` tests the
+  published schema).
 - `patch_chat_handler` refuses a share permission change from a scoped agent
   session (`agent_correlation::context::refuse_sharing`, 403); a new sharing
   field that isn't a grant joins that check. Creating or moving a chat into a

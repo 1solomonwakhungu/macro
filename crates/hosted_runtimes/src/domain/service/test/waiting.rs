@@ -12,7 +12,6 @@ async fn capacity_wait_is_visible_before_and_after_first_enrollment() {
                 sold_units: 9,
                 ..FakeRepo::default()
             },
-            FakePlan::default(),
             FixedClock,
             StaticFleetAttachment(FleetAttachment::Attached),
         );

@@ -244,9 +244,8 @@ attempt, so a busy database never fails a computer or abandons an effect.
   Each setting, its default and how to change it on a live host:
   [computer overcommit runbook](../runbooks/computer-overcommit.md).
 - **Purchase**: `ComputerService::purchase(PurchaseRequest { purchase_key, team_id, created_by, name })`
-  → `Purchase::{Ready(id), Confirming(id)}`. It checks the team's plan first
-  (`ports::PaidPlan::require_paid_plan`: a trial is `PaidPlanError::TeamOnTrial`,
-  403 with `code: "team_on_trial"`; no subscription is 422). The client's
+  → `Purchase::{Ready(id), Confirming(id)}`. No paid plan or subscription check
+  gates computer creation. The client's
   `purchase_key` (one per Buy dialog, reused on retry) makes
   `ComputerRepo::reserve` return what the key already led to
   (`Reserved::{New, Pending, Purchased}`), so a retry never buys a second
@@ -271,7 +270,7 @@ attempt, so a busy database never fails a computer or abandons an effect.
   reservations first (one converting meanwhile is then listed as a computer;
   a deleted one never converts) and releases every live computer through the
   normal effects;
-  teams calls it before cancelling the subscription. `hosted_runtime.team_id`
+  teams calls it before deleting the team record. `hosted_runtime.team_id`
   has no foreign key, so rows outlive the team until their effects ran.
 - **Waiting for capacity**: Preserve stopped fleet state and project
   `power_on_requested` with power On as `ComputerStatusKind::WaitingForCapacity`
