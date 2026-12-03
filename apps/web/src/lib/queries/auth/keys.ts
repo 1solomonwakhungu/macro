@@ -1,6 +1,7 @@
 import { createQueryKeys } from '@lukemorales/query-key-factory';
 
 export const authKeys = createQueryKeys('auth', {
+  acpRegistry: null,
   codexStatus: null,
   codexEnvironments: null,
   codexLogin: (attemptId: string) => ({ queryKey: [attemptId] }),
@@ -8,6 +9,7 @@ export const authKeys = createQueryKeys('auth', {
   cursorModels: null,
   githubLinkStatus: null,
   emailConnectionProviders: null,
+  providers: null,
   userInfo: null,
   userLanguage: null,
   userName: (
