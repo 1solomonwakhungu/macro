@@ -304,11 +304,10 @@ Chat list until the list has the DM itself. **Role** is free text, sent as
 `personality`. All three are stored on the agent; left empty, the agent asks
 what to take on once it is online. Back keeps them.
 
-**Confirm** shows the agent's face, name and role, its one **Computer** (from
-`GET /team/computers/offer`), "4 vCPU · 8 GB · 100 GB", and
-**Model usage** at "API prices, from your AI allowance". Computers are free,
-so Confirm names no computer price and no card: nothing is charged when the
-agent is added.
+**Confirm** shows the agent's face, name and role, and its one **Computer** (from
+`GET /team/computers/offer`), "4 vCPU · 8 GB · 100 GB". Computers are free,
+so Confirm names no computer price, model-usage billing summary, or card: nothing
+is charged when the agent is added.
 
 **Add agent** calls `POST /team_agents` (`jobDescription` and `personality`
 empty) and, once the server answers, opens the agent's DM in the same pane;
@@ -845,7 +844,12 @@ New macrod sessions use the agent's saved model before sending the first prompt.
 Changing that default applies to new sessions; existing sessions keep their selected model.
 If the runtime rejects the saved model, the prompt fails instead of using a different model.
 
-The `Machines` section shows built-in Macro, Cursor, and Codex configuration (under `Built-in machines`), followed by paired macrod machines. Codex's card appears only within the agents and Codex rollouts. The Machines settings tab stays available in the desktop app even if the newer Agents view is disabled. The “Bring your own agent” card sits above the Agents / Machines navigation and is visible on both sections. It rotates Claude Code, OpenCode, OpenClaw, and Hermes; reduced motion keeps a static name. Its `New machine` action opens the full-page pairing flow from either section: enter the code, look up the request, review the machine, name, sharing and permission bypass, then Approve and Done. `Pending requests`, at the top and only while any wait, lists teammates' requests to use machines the viewer owns (`<person> requested to use <machine>`, with `Deny` and `Approve`) and the viewer's own requests on teammates' machines (`Your access: Requested`, whose `Requested` button cancels); the `Machines` entry in the settings sidebar and the phone settings sheet shows how many incoming requests wait. `Your machines` lists every machine the viewer owns, offline ones included. Each row shows a status dot before the name, then a meta line (`Private` or `Team machine`, the count of waiting access requests in accent ink, and the last connection), with `Share`, `Options`, `Rename` and `Remove` at the top right; on narrow rows the name wraps, the meta line sits under it and the actions get their own line. `Options` opens a small menu on desktop and a sheet on touch with one toggle, `Don't ask before acting` (the machine's permission bypass: turning it on asks for confirmation and applies from each session's next turn). Only the owner can change it; everyone else sees it disabled with its current value. A machine's name and this toggle are set only here, and its sharing through Share; macrod.toml holds only machine-local config, and macrod refuses a file that still sets `[identity]` or a credentials `scope`. Back/Cancel returns to the machine list. Destructive removal still requires confirmation. Every paired machine has one person as its owner; its `Team machine` or `Private` label says whether every teammate is a user of it. Everyone else on the team can see it and holds a role: No Access, Read (sees what is on it but cannot run agents), or User (can run agents); non-coding agents bound to it are Residents. `Share` opens the machine Share menu: the `Team machine` switch, the owner, residents, people with a `Read` or `User` role picker, access requests (each reads `Requested to use <machine>`) with `Approve` and `Deny`, and a filterable list of teammates to `Add` as users. It has no link, channel or outside sharing. Removing or lowering access a resident depends on first warns that it shuts the agent down. `Teammates' machines`, below, groups the team's other machines by owner. Each row uses the same layout: status dot and name, a meta line with `Online`/`Offline` and `Your access: None/Read/User/Requested`, `Request access` (or the pending `Requested`, which cancels) when the viewer cannot run agents on it, and the read-only `Options`; the team's owner also gets `Remove` on team machines. People never show machines: user cards, hover cards, drawers and chips list none. Agent cards and the agent session pane still show the machine an agent runs or lives on (`Runs on <machine>` / `Lives on <machine>`), with `Request access`, and so do the agent and routine pickers. When an agent's owner loses access to the machine it lives on, the agent stops: its session pane and DM header say `Stopped: no access to <machine>` with `Request access` for the owner, a prompt to it leaves a refusal line in the transcript instead of running, and the owner gets a notification ("<person> removed your access to <machine>" / "<agent> has stopped.") that opens this section with that machine pointed out. These notifications are filed under the machine and listed in Notifications (Access); clicking the row opens what its newest notification opens. An access-request notification ("requested to use <machine>") opens this section with that machine's row highlighted and its Share menu open; a grant notification highlights the row only. `/settings/runtimes` opens this section; legacy `/settings/harness?pair=…` links remain supported. A Macro computer is listed only under **Macro computers**, not here.
+The **Providers** section (`/app/settings/runtimes`; `/app/settings/providers` and legacy `/app/settings/harness?pair=…` alias here; internal tab id `Harness`) replaces the former `Machines` label and unifies four areas with zero paywalls:
+
+- **Custom providers & saved instances** (`Add provider`): save named custom provider endpoints with base URL, encrypted API key, wire protocol (`anthropic`, `openai-compatible`, `openai-responses`, `google`), discovered (`Fetch models`) or manual `<slug>/<model-id>` model IDs, custom environment variables, and an optional **Default for Workspace AI** flag. Custom instances default to **Claude Code** and can switch to any built-in harness, an **ACP Registry** agent, or a custom ACP command. Enabled instances power both coding-agent sessions and built-in Workspace AI (`@Macro` chat, inline AI, database AI, agent sessions).
+- **Built-in providers & local CLI harnesses**: lists **Claude Code**, **Antigravity CLI (`agy acp`)**, **Codex**, **OpenCode**, **Hermes**, and **Pi** (with desktop local detection badges and **Add custom instance** buttons), alongside inline **Cursor** API-key/default-model configuration and **Codex** Cloud OAuth (when enabled).
+- **ACP Registry**: searchable catalog of official ACP Registry agents with **Browse all**, desktop one-click **Install** (via the Tauri `macrod` bridge), and **Add provider**.
+- **Connected machines**: paired `macrod` machines and **Macro computers**. The Providers settings tab stays available in the desktop app even if the newer Agents view is disabled. The “Bring your own agent” card sits above the Agents / Providers navigation and is visible on both sections. It rotates Claude Code, OpenCode, OpenClaw, and Hermes; reduced motion keeps a static name. Its `New machine` action opens the full-page pairing flow from either section: enter the code, look up the request, review the machine, name, sharing and permission bypass, then Approve and Done. `Pending requests`, at the top and only while any wait, lists teammates' requests to use machines the viewer owns (`<person> requested to use <machine>`, with `Deny` and `Approve`) and the viewer's own requests on teammates' machines (`Your access: Requested`, whose `Requested` button cancels); the `Providers` entry in the settings sidebar and the phone settings sheet shows how many incoming requests wait. `Your machines` lists every machine the viewer owns, offline ones included. Each row shows a status dot before the name, then a meta line (`Private` or `Team machine`, the count of waiting access requests in accent ink, and the last connection), with `Share`, `Options`, `Rename` and `Remove` at the top right; on narrow rows the name wraps, the meta line sits under it and the actions get their own line. `Options` opens a small menu on desktop and a sheet on touch with one toggle, `Don't ask before acting` (the machine's permission bypass: turning it on asks for confirmation and applies from each session's next turn). Only the owner can change it; everyone else sees it disabled with its current value. A machine's name and this toggle are set only here, and its sharing through Share; macrod.toml holds only machine-local config, and macrod refuses a file that still sets `[identity]` or a credentials `scope`. Back/Cancel returns to the machine list. Destructive removal still requires confirmation. Every paired machine has one person as its owner; its `Team machine` or `Private` label says whether every teammate is a user of it. Everyone else on the team can see it and holds a role: No Access, Read (sees what is on it but cannot run agents), or User (can run agents); non-coding agents bound to it are Residents. `Share` opens the machine Share menu: the `Team machine` switch, the owner, residents, people with a `Read` or `User` role picker, access requests (each reads `Requested to use <machine>`) with `Approve` and `Deny`, and a filterable list of teammates to `Add` as users. It has no link, channel or outside sharing. Removing or lowering access a resident depends on first warns that it shuts the agent down. `Teammates' machines`, below, groups the team's other machines by owner. Each row uses the same layout: status dot and name, a meta line with `Online`/`Offline` and `Your access: None/Read/User/Requested`, `Request access` (or the pending `Requested`, which cancels) when the viewer cannot run agents on it, and the read-only `Options`; the team's owner also gets `Remove` on team machines. People never show machines: user cards, hover cards, drawers and chips list none. Agent cards and the agent session pane still show the machine an agent runs or lives on (`Runs on <machine>` / `Lives on <machine>`), with `Request access`, and so do the agent and routine pickers. When an agent's owner loses access to the machine it lives on, the agent stops: its session pane and DM header say `Stopped: no access to <machine>` with `Request access` for the owner, a prompt to it leaves a refusal line in the transcript instead of running, and the owner gets a notification ("<person> removed your access to <machine>" / "<agent> has stopped.") that opens this section with that machine pointed out. These notifications are filed under the machine and listed in Notifications (Access); clicking the row opens what its newest notification opens. An access-request notification ("requested to use <machine>") opens this section with that machine's row highlighted and its Share menu open; a grant notification highlights the row only. A Macro computer is listed only under **Macro computers**, not here.
 Connection chips in agent replies open this page, including before any account is connected. Cursor's default-model picker uses
 the same live model discovery and retains its existing save action. Beside it,
 the composer's labeled Effort control (the bottom sheet on touch) offers the
@@ -879,7 +883,7 @@ session were not exercised by that UI check.
 
 ### Macro computers
 
-Macro computers are hosted machines a team gets for its agents. They never sleep. They sit in `Machines`, behind the
+Macro computers are hosted machines a team gets for its agents. They never sleep. They sit in `Providers`, behind the
 `enable-macro-computers` flag for purchases and Claude account controls, and
 need a team: without one the page shows nothing about them. The web asks the
 backend (`GET /team/computers/rollout`), which evaluates the PostHog flag and,
@@ -900,9 +904,8 @@ larger sizes keeps its own), then one state: setup progress
 (`Setting up · Starting up (2 of 3)`, or **Waiting for space on the
 host**), **Starting…** while a power-on runs, **Powered off**, **Not responding**
 (past setup but unreachable or restarting after a crash; it comes back by
-itself), a fault, or how
-Claude is paid for (`Claude: Macro credits`, `Signed in with Claude`,
-`Claude: not signed in`; a shimmer while the mode loads). A reservation not
+itself), a fault, or which Claude provider it uses (`Claude: Built-in AI`,
+`Signed in with Claude`, `Claude: not signed in`; a shimmer while the mode loads). A reservation not
 yet converted (`purchasing`) reads like the first setup step,
 `Setting up · Creating the computer · 0:12`. The list polls every 3 seconds while any
 computer is purchasing, setting up, waiting for capacity, starting or
@@ -930,7 +933,7 @@ in order: **Don't ask before acting** (the computer's permission bypass, for
 the team's owner and admins; a computer belongs to its team, so it has no Share
 menu); **Retry** on a `failed` computer when the row does not already offer
 **Retry setup**; **Turn off** (confirm: agents on it stop
-until it is turned back on) or **Turn on**; **Switch to Macro credits** or
+until it is turned back on) or **Turn on**; **Switch to built-in AI** or
 **Sign in with Claude** (confirm: it affects everyone on the team); and
 **Release now** last. A `purchasing` computer has neither power nor release
 (the server answers 409 until it is converted). Release asks for the
@@ -940,7 +943,7 @@ there are three or fewer). Team admins and owners get power and release; whoever
 
 To buy one as a team admin:
 
-1. Open `/app/settings/runtimes` (mobile: Settings sheet → Machines). The top
+1. Open `/app/settings/runtimes` (or `/app/settings/providers`; mobile: Settings sheet → Providers). The top
    of the page, above every other section, is the **Get a Macro computer**
    panel: "A hosted computer where your team's agents run.", three facts
    (**Always on, never sleeps**, **Runs on your AI provider**, **Stays until you release it**), and a large primary **Get a computer** (full
@@ -995,7 +998,7 @@ in to Claude", without a timer, once the computer is up). Pressing it
 (`aria-expanded`) opens the **Setup progress** list, which stays open across
 steps: the same phases the row shows (Creating the computer, Starting up,
 Connecting to Macro, Sign in to Claude; the same four on every step, the sign-in marked with a dash as "Sign in to Claude · skipped",
-"Not needed", once Macro credits is chosen), done stages with a check and
+"Not needed", once Built-in AI is chosen), done stages with a check and
 worded as done (Computer created, Started up, Connected to Macro, Signed in
 to Claude), the current one a spinner and its time. A
 stopped setup replaces the line with one banner at the top of the dialog:
@@ -1011,7 +1014,7 @@ carries on; the row's **Finish setup** reopens the same dialog where it left
 off. **Let's set up an agent on it** (no subtitle) names the agent Macro
 creates on the computer ("<buyer first name>'s Agent", a coding agent that
 bypasses permission prompts) and asks **Which Claude should it use?** with a
-two-option segmented control, **Your Claude account** or **Macro credits**
+two-option segmented control, **Your Claude account** or **Built-in AI**
 (each option's hint is its description and desktop tooltip); nothing is
 preselected. Both options must stay reachable at any viewport height: the
 step's body scrolls above a footer that never covers it, and the buy-flow
@@ -1024,20 +1027,20 @@ Claude, then setup-complete.
   nothing of it can start before the computer connects: until then the step
   explains that, shows a live status line ("Preparing sign-in… Starting up ·
   0:42") instead of a greyed button, lists the sign-in as a later stage that
-  unlocks by itself, and offers only **Close** and **Use Macro credits
+  unlocks by itself, and offers only **Close** and **Use built-in AI
   instead**. Once connected, the same two-step sign-in as **Sign in with
   Claude** appears (below); after **Open
   claude.ai** the tab title becomes "● Paste your Claude code — Macro". Closed meanwhile, the setup notice
   (below) reopens the modal on that step. The code is pasted in the same modal.
-- **Macro credits** skips **Bring your AI**, shown muted with a dash as
+- **Built-in AI** skips **Bring your AI**, shown muted with a dash as
   "Bring your AI · skipped" (phones keep "Your AI" with the dash), never struck
-  through. Choosing **Use Macro credits instead** after opening **Bring your
-  AI** marks it done instead: a check and "Bring your AI · Macro credits".
+  through. Choosing **Use built-in AI instead** after opening **Bring your
+  AI** marks it done instead: a check and "Bring your AI · Built-in AI".
 - A **failed** or stuck setup stops the **Bring your AI** step: it says setup
   stopped before the computer came up and to use the banner's **Retry setup**
   above, with
-  no spinner, no elapsed time, no shared-sign-in note and no **Use Macro
-  credits instead**.
+  no spinner, no elapsed time, no shared-sign-in note and no **Use built-in
+  AI instead**.
 
 Macro creates that agent once, on the computer's first connection, with the
 handle `@<first-name>-s-agent` (`-2`, `-3`… when taken), on Claude Code's
@@ -1050,7 +1053,7 @@ being destroyed, deletes every agent on it.
 **Create agent**, the last step, waits in the dialog while setup finishes
 (about three seconds: "Setting up <agent>", the button reading **Setting
 up…**), then shows "<agent> is ready". Finishing runs rename, the Claude
-sign-out (Macro credits only), setup-complete and a status refresh in order,
+sign-out (Built-in AI only), setup-complete and a status refresh in order,
 each with a 20-second deadline and its own span under
 `computers.setup.finish` (`setup.finish.step`, `setup.finish.outcome`). A step
 that fails or runs out stops there: "Couldn't finish setting up <agent>" with
@@ -1107,7 +1110,7 @@ after a code was sent the sign-in still waits, so the field stays open to
 paste the same code again. A bare 403 (no manage rights) reads "You can't
 change this computer. Ask a team owner or admin." with no action, and the
 link and code field are disabled. The footer's one action is
-**Keep using Macro credits** (closes), or **Switch to Macro credits** (a
+**Keep using built-in AI** (closes), or **Switch to built-in AI** (a
 confirmation, then sign-out) when the computer is signed in; closing while a
 code is checked lets it finish, with a toast either way.
 It is titled **Sign in with Claude**, with the computer's own small print
@@ -1123,7 +1126,7 @@ off`, its model list comes from the last-known catalog, and a computer never
 shows "Could not load models". New agents on a computer default to **Always
 bypass**. In the composer's agent picker, an agent on a powered-off computer
 stays under **Your agents** with a **Powered off** badge and "Turn its computer
-on in Settings → Machines"; it is never "Needs connection" or "Reconnect
+on in Settings → Providers"; it is never "Needs connection" or "Reconnect
 machine".
 
 Whoever completed the sign-in, and the team's owner and admins, get a
@@ -1132,7 +1135,7 @@ expires, **… expires today** within its last day, and **… expired** once it
 passes; the notification list
 row uses the same titles. Each goes out once per sign-in, a later stage
 replacing the earlier ones it overtook, and none arrive after switching to
-Macro credits. Opening one lands on this section, where **Sign in with Claude**
+Built-in AI. Opening one lands on this section, where **Sign in with Claude**
 starts over. People can turn them off under **Settings → Notifications →
 Computer Claude sign-ins**.
 

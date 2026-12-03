@@ -184,8 +184,7 @@ in a split; Computer shows its screen live with Take over and Hand back (the
 screen split's own controls) and says so when the computer was deleted; Mail
 lists its mailbox read-only; Access lists the passwords it holds or asks for,
 with Approve, Deny and Revoke, and the channels it is in; Costs shows this
-month's actual model usage at API prices, per day, with the part counted
-against the AI allowance on a line under the total. The sidebar replaces the floating Work panel in these DMs.
+month's actual model usage at API prices, in total and per day. The sidebar replaces the floating Work panel in these DMs.
 
 A 1:1 DM with an agent teammate (behind `enable-agent-teammates`) has the
 teammate's sidebar, toggled from the header's sidebar button (an island on
@@ -592,8 +591,8 @@ Channel messages and thread replies have a microphone next to Send, in the
 expanded composer and in the resting one-line pill. On pointer devices it
 (`Dictate or record`) opens a menu: **Dictate** or **Voice memo**. Dictate uses
 the same OpenAI Whisper dictation and scrolling volume timeline as AI chat.
-Confirming uploads the in-memory audio to Whisper, which is available on all
-plans without consuming chat credits. Touch devices and the iOS app skip the
+Confirming uploads the in-memory audio to Whisper, which is available to every
+signed-in user. Touch devices and the iOS app skip the
 menu (their keyboards already dictate): the microphone (`Record a voice memo`)
 records a memo at once. Browsers that cannot record show the dictation-only
 button, disabled.
@@ -861,7 +860,7 @@ rollout both enabled and disabled.
 Agent-authored messages trigger other agents exactly like a person's: an explicit
 mention starts or continues the mentioned agent's session, and an unmentioned reply
 in a thread can reach another live agent there by quote-reply or inference. The
-originating user's permissions, connected runtime, and usage allowance apply through
+originating user's permissions and connected runtime apply through
 the bot message's server-recorded attribution. Autonomous webhook posts without that
 attribution trigger nothing, and a bot never triggers its own session. Finalized bot
 answers are evaluated like new posts, mentioned or not; streaming updates and
@@ -874,17 +873,8 @@ Cursor post a mention of session-backed Macro in the same thread. Check that the
 first mention opens Cursor and the return mention continues Macro's existing
 session. Repeat with revoked channel access and confirm no new work starts.
 
-When the backend is configured with AI usage enforcement, a rejected classic
-`@Macro` request gets a thread reply explaining the allowance failure (for example,
-`ai_allowance_exhausted`) or temporary validation failure (`ai_billing_unavailable`),
-without a lingering thinking placeholder. This also applies in document discussions.
-Optional unmentioned follow-up inference, including attached-image descriptions,
-is skipped when admission fails; silence does not mean the request was approved.
-Explicit mentions and reply-target routing still reach downstream execution checks.
-To verify after backend wiring, test an exhausted account and unavailable billing:
-explicit classic mentions should show the failure, while unmentioned follow-ups
-should not generate responses. Repeat with an attached image. Enforcement is off
-by default; browser verification requires a configured backend.
+`@Macro` mentions, document discussions, and unmentioned follow-up inference run
+without billing or allowance paywalls (`DisabledAiAdmissionService`).
 
 A follow-up sent while that session is still working stops the current turn,
 posts a new Magic Chip on the follow-up message, and steers the agent with

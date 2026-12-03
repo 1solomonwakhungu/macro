@@ -665,7 +665,8 @@ beside a scrolling editor whose selection runs past its visible bottom
 `bunx playwright test --config src/lib/core/component/LexicalMarkdown/directive/browser-test/playwright.config.ts`.
 
 The machine Share menu (teammates, team access, access requests, and the warning
-before shutting down a resident) and Settings → Machines' Teammates' machines
+before shutting down a resident) and Settings → Providers' (tab id `Harness`,
+slug `runtimes`, alias `providers`) Teammates' machines
 section (Request access), and its Pending requests section (one-click Approve
 with rows that stay mounted across refetches), have a backend-free
 desktop/phone regression:

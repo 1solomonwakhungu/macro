@@ -41,13 +41,13 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   provider sync mounts `GET /runtime/providers` under `/runtime`, with optional
   local secret decryption via `PROVIDER_CONFIG_ENCRYPTION_KEY` and SSRF private
   host opt-in via `PROVIDER_CONFIG_ALLOW_PRIVATE_HOSTS`).
-- The paid Macro Gemini 4 catalog is off by default. Its startup inputs are
+- The Macro Gemini 4 frontier catalog is off by default. Its startup inputs are
   `ENABLE_GEMINI_4_MODELS` and `GOOGLE_GEMINI_FRONTIER_API_KEY`. Stage
   `agent-harness-service/dev` before considering `agent-harness-service/prd`.
   The service evaluates Carbon's December 1, 2026 UTC cutoff at startup.
   A process started before the cutoff needs a restart afterward to offer
-  Carbon. Keep both models gated until persisted signature replay,
-  entitlement, and effective Developer API billing are verified in that
+  Carbon. Keep both models gated until persisted signature replay and
+  observational Developer API usage recording are verified in that
   environment. Neon and Carbon refuse inference while `rig::streaming` TRACE
   would log requests. Every Gemini model keeps native signatures outside the
   ACP log, in the replay store the service always wires.
@@ -82,7 +82,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   only what the tool's input wanted (`invalid_arguments`).
 - `src/anthropic_gateway.rs` + `src/anthropic_gateway/`: `/anthropic/v1/messages`
   and `/anthropic/v1/messages/count_tokens` on the egress listener, for runtimes
-  on Macro credits (Claude Code on a Macro computer). Both values come from
+  using built-in AI (Claude Code on a Macro computer). Both values come from
   the `macro_internal` MCP server in `session/new`/`load`/`resume`:
   `ANTHROPIC_BASE_URL` is its URL with `/mcp/internal` replaced by
   `/anthropic`, and `ANTHROPIC_AUTH_TOKEN` is the session egress token from
@@ -646,7 +646,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   apps (`routine_sessions::RoutineConnectedApps`, which also checks a
   routine's required apps, compared as `ConnectorId`s so an alias is its app), and whether CRM's company tools would let them add a
   company (a team, and CRM access in it). Generations (`crates/suggestion_generation`) run their
-  suggestions and routines sessions hidden on the free tier's model, each kind
+  suggestions and routines sessions hidden on the lightweight default model, each kind
   gated on its flag (`enable-suggestions`, `enable-routine-suggestions`).
   `scheduling.rs` sweeps generation sessions a stopped process left open
   every minute and starts nightly generations every five minutes, once the

@@ -46,8 +46,9 @@ time what the model says and which tools it calls. No model is ever called.
 
 - Owns: the two GenerateContent calls the agent's Gemini client makes.
 - Not here: the other providers the router knows (Anthropic, OpenAI,
-  Fireworks, Cerebras). A new local user is on the free plan, whose only model is
-  Gemini 4 Hydrogen, so that is the model a local session calls.
+  Fireworks, Cerebras). All models are unlocked without plan gating; local
+  stacks point Gemini calls (`Gemini 4 Hydrogen`) at this emulator when no real
+  Gemini key is set.
 - Not emulated: token counting, safety blocks, errors and rate limits,
   replies streamed in several chunks, and requests over 2 MB (refused).
 

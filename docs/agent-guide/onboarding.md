@@ -83,7 +83,7 @@ is on, and the step reads only the routine suggestions).
   from its suggestion (`suggestion_id`); a tagging routine first provisions
   the personal tag set. One that fails stays with an error and the button
   retries only it. **Continue to workspace** (nothing on) or **Skip** leaves
-  without creating any. Back is gone here: the plan is settled.
+  without creating any. Back is gone on this final step.
 - Analytics: `onboarding_v4_routines_shown` when templates first fill in (time to
   AI's first suggestion, counts, fallback) and `onboarding_v4_routines` on
   leaving. The step's wait is traced as the `onboarding.routines` flow.
