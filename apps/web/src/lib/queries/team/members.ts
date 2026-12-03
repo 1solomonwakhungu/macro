@@ -1,18 +1,12 @@
-import { isUpgrade, PLAN_BY_TIER } from '@app/features/paywall/plans';
 import { toast } from '@core/component/Toast/Toast';
 import type { IUser } from '@core/user';
 import { idToDisplayName, idToEmail } from '@core/user/util';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
-import type { PaidPlan } from '@service-auth/ai-billing-types';
 import { authServiceClient } from '@service-auth/client';
 import type { TeamWithMembers } from '@service-auth/generated/schemas/teamWithMembers';
 import { useMutation } from '@tanstack/solid-query';
 import { type Accessor, createMemo } from 'solid-js';
-import {
-  invalidateAiBillingSummary,
-  invalidateSubscriptionStatus,
-} from '../auth';
 import { queryClient } from '../client';
 import { queryReadyGate } from '../gate';
 import { type MutationCallbacks, withCallbacks } from '../utils';
@@ -100,55 +94,6 @@ export function useRemoveUserFromTeamMutation(
               context.previousTeam
             );
           }
-        },
-      },
-      callbacks
-    ),
-  }));
-}
-
-type SetTeamMemberPlanArgs = {
-  teamId: string;
-  userId: string;
-  plan: PaidPlan;
-  /** The seat's plan before the change. */
-  from: PaidPlan;
-};
-type SetTeamMemberPlanCallbacks = MutationCallbacks<
-  void,
-  Error,
-  SetTeamMemberPlanArgs
->;
-
-/**
- * Move one member's seat between Pro, Business and Max. Team admins only;
- * upgrades apply immediately with proration; downgrades start at renewal.
- */
-export function useSetTeamMemberPlanMutation(
-  callbacks?: SetTeamMemberPlanCallbacks
-) {
-  return useMutation(() => ({
-    mutationFn: async ({ userId, plan }: SetTeamMemberPlanArgs) => {
-      await throwOnErr(() => authServiceClient.setTeamMemberPlan(userId, plan));
-    },
-
-    ...withCallbacks<void, Error, SetTeamMemberPlanArgs>(
-      {
-        onSuccess: (_data, { teamId, plan, from }) => {
-          fireAndForget(invalidateTeam(teamId), 'team-settings');
-          fireAndForget(invalidateAiBillingSummary(), 'team-settings');
-          fireAndForget(invalidateSubscriptionStatus(), 'team-settings');
-          const name = PLAN_BY_TIER[plan].name;
-          toast.success(
-            plan === from || isUpgrade(from, plan)
-              ? `${name} applies immediately. Any pending downgrade is canceled.`
-              : `${name} is scheduled for the next renewal. This seat keeps ${PLAN_BY_TIER[from].name} until then.`
-          );
-        },
-
-        onError: (error) => {
-          console.error('Failed to change team member plan', error);
-          toast.failure("Couldn't change the seat's plan. Please try again.");
         },
       },
       callbacks

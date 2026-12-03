@@ -725,8 +725,6 @@ export default {
     tabAppearance: 'Tampilan',
     tabNotifications: 'Notifikasi',
     tabShortcuts: 'Pintasan keyboard',
-    tabUsage: 'Penggunaan',
-    tabBilling: 'Penagihan',
     tabDownloads: 'Unduhan',
     tabIosApp: 'Aplikasi iOS',
     tabAndroidApp: 'Aplikasi Android',

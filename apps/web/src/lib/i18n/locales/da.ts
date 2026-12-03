@@ -748,8 +748,6 @@ export default {
     tabAppearance: 'Udseende',
     tabNotifications: 'Notifikationer',
     tabShortcuts: 'Tastaturgenveje',
-    tabUsage: 'Forbrug',
-    tabBilling: 'Fakturering',
     tabDownloads: 'Downloads',
     tabIosApp: 'iOS-app',
     tabAndroidApp: 'Android-app',

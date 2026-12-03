@@ -110,13 +110,15 @@ test('closes during setup, is told the computer is ready, and finishes from the 
   await page.goto('/?after=guided');
   // A cold dev server can take a while to serve the first page.
   await expect(
-    page.getByRole('button', { name: 'Get a computer' })
+    page.getByRole('button', { name: 'Create computer' })
   ).toBeVisible({ timeout: 60_000 });
   await pace(page);
-  await page.getByRole('button', { name: 'Get a computer' }).click();
+  await page.getByRole('button', { name: 'Create computer' }).click();
   await pace(page);
-  await dialog(page).getByRole('button', { name: 'Buy', exact: true }).click();
-  // Buy waits up to five seconds for the computer before setup goes on.
+  await dialog(page)
+    .getByRole('button', { name: 'Create', exact: true })
+    .click();
+  // Create waits up to five seconds for the computer before setup goes on.
   await expect(
     dialog(page).getByRole('heading', { name: "Let's set up an agent on it" })
   ).toBeVisible({ timeout: 10_000 });
@@ -189,7 +191,7 @@ test('closes during setup, is told the computer is ready, and finishes from the 
   await dialog(page).getByRole('link', { name: 'Open claude.ai' }).click();
   await (await claudeTab).close();
   await dialog(page)
-    .getByRole('button', { name: 'Use Macro credits instead' })
+    .getByRole('button', { name: 'Use built-in AI instead' })
     .click();
   await expect(
     dialog(page).getByRole('heading', { name: "Maya's Agent is ready" })
@@ -261,10 +263,10 @@ test('a failed setup notice says why and reopens setup to Retry', async ({
   );
   await expect(dialog(page)).not.toContainText('Preparing sign-in');
   await expect(dialog(page)).not.toContainText(
-    'Everyone using this computer can use this Claude sign-in'
+    'Everyone using this computer can use this sign-in'
   );
   await expect(
-    dialog(page).getByRole('button', { name: 'Use Macro credits instead' })
+    dialog(page).getByRole('button', { name: 'Use built-in AI instead' })
   ).toHaveCount(0);
   await shoot(page, 'notice-failed-reopened');
 });

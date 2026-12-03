@@ -76,7 +76,7 @@ anchor, a `target="_blank"` anchor, or `window.open(url)`. Native webview naviga
 handles this, not a window-level DOM click listener. Each activation should open
 exactly once, without replacing the app or creating another app window. Macro app
 links (including same-origin popup links) route inside the existing SPA. Standalone
-`.html` documents on trusted app origins, such as `/billing-lab.html`, instead open
+`.html` documents on trusted app origins, such as `/standalone.html`, instead open
 in a native popup without replacing the app or emitting an SPA navigation event.
 
 Verify the `owner/repo#number` footer link in a pull request's floating details
@@ -1742,17 +1742,6 @@ to save; it also works while paused. A failed save keeps the draft and offers
 loads those settings before further edits. While running, configuration is locked; the routine can be paused
 but cannot resume until the run ends. Completed one-offs remain visible with
 their history and do not repeat.
-
-Plans limit active routines: 10 on Free, 1,000 on Pro, 3,000 on Business, and
-10,000 on Max (enterprise teams count as Max). A routine is active while it is
-enabled and either watches events or has a next run; paused routines and
-completed one-offs don't count. At the limit, creating, duplicating, or
-activating a template with **Start enabled**, enabling a paused routine, or
-giving a completed one-off a new time fails with **You've reached your plan's
-limit of N active routines. Pause or delete a routine to activate another.** On
-Free, Pro, and Business the **Upgrade your plan** paywall opens as well, with
-that advice. Saving a routine paused always works. An owner over the limit after
-a downgrade keeps their active routines but can't activate more until under it.
 
 An `m-document-mention` with `blockName: "routine"`, the returned routine ID,
 and the saved name renders as a clickable mention in an agent reply. Once the

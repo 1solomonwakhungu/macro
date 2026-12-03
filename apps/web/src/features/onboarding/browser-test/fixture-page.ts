@@ -6,21 +6,19 @@ import { FIXTURE_KEYS } from './fixture-keys';
 export async function openFixture(
   page: Page,
   path: string,
-  seed: Partial<FakeOnboardingWorld> & { checkoutOutcome?: 'cancel' } = {}
+  seed: Partial<FakeOnboardingWorld> = {}
 ) {
   page.on('pageerror', (error) => {
     throw error;
   });
-  const { checkoutOutcome, ...world } = seed;
   // Init scripts rerun on every load; only the first may seed, or reloads
-  // after OAuth/Stripe would reset the fake backend.
+  // after OAuth would reset the fake backend.
   await page.addInitScript(
-    ([keys, world, outcome]) => {
+    ([keys, world]) => {
       if (sessionStorage.getItem(keys.seed) !== null) return;
       sessionStorage.setItem(keys.seed, JSON.stringify(world));
-      if (outcome) sessionStorage.setItem(keys.checkoutOutcome, outcome);
     },
-    [FIXTURE_KEYS, world, checkoutOutcome] as const
+    [FIXTURE_KEYS, seed] as const
   );
   await page.goto(path);
   // Vite may reload once while optimizing a cold dependency graph. Wait for

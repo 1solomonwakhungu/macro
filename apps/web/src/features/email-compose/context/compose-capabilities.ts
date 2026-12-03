@@ -396,7 +396,7 @@ export interface EmailComposeAccounts {
 /** View wiring; controllers do not receive these presentation capabilities. */
 export interface EmailComposePresentation {
   viewerLoading: Accessor<boolean>;
-  onUpgrade(): void;
+  onUpgrade?(): void;
   prepareSignatureLinks(root: ShadowRoot): void;
   isTouch: Accessor<boolean>;
   isMobile: Accessor<boolean>;

@@ -70,7 +70,7 @@
 .homepage-modules svg { flex: none; width: 16px; height: 16px; }
 
 @media (min-width: 768px) {
-  .macro-homepage #pricing { display: none; }
+  .macro-homepage #modules { display: none; }
 }
 @media (max-width: 699px) {
   .macro-homepage .feature-page[data-product-spacing=true] .feature-page-section { padding-block: 48px; }

@@ -95,12 +95,12 @@ export async function verifyHomepage(
 
         await expect(page.locator('.feature-page-section')).toHaveCount(11);
         if (viewport.width < 768) {
-          await expect(page.locator('#pricing')).toBeVisible();
+          await expect(page.locator('#modules')).toBeVisible();
           await expect(page.locator('.homepage-modules a[href]')).toHaveCount(
             12
           );
         } else {
-          await expect(page.locator('#pricing')).toBeHidden();
+          await expect(page.locator('#modules')).toBeHidden();
         }
         await expect(page.locator('#homepage-testimonial')).toBeVisible();
         await expect(page.locator('.homepage-blog')).toBeVisible();

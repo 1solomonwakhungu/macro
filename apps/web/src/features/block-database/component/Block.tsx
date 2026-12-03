@@ -9,12 +9,10 @@ import {
   returnSplitToRecentListView,
   useSplitPanelOrThrow,
 } from '@components/app/split-layout/layoutUtils';
-import { useHasPaidAccess } from '@core/auth/license';
 import { useBlockId } from '@core/block';
-import { DATABASE_MODEL, modelsForPlan } from '@core/component/AI/constant';
+import { DATABASE_MODEL } from '@core/component/AI/constant';
 import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
 import { toast } from '@core/component/Toast/Toast';
-import { PaywallKey, usePaywallState } from '@core/constant/PaywallState';
 import { useUserId } from '@core/context/user';
 import { registerHotkey } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
@@ -186,24 +184,16 @@ const Block: Component = () => {
     },
   });
   const [openingChat, setOpeningChat] = createSignal(false);
-  const hasPaidAccess = useHasPaidAccess();
-  const { showPaywall } = usePaywallState();
   async function openDatabaseChat() {
     const current = detail();
     if (!current || openingChat()) return;
     setOpeningChat(true);
-    // A locked model gets the picker's treatment: the chat opens on the plan's
-    // model and the paywall says why.
-    const canUseDatabaseModel = modelsForPlan(hasPaidAccess()).includes(
-      DATABASE_MODEL
-    );
     const chat = databaseChat(toQuerySchema(current, activeTableId()));
     try {
       await openChatWithInput(chat.input, {
         instructions: chat.instructions,
-        ...(canUseDatabaseModel ? { model: DATABASE_MODEL } : {}),
+        model: DATABASE_MODEL,
       });
-      if (!canUseDatabaseModel) showPaywall(PaywallKey.O1_LIMIT);
     } finally {
       setOpeningChat(false);
     }

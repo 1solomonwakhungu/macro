@@ -449,14 +449,6 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
               });
               return;
             }
-            if (err.tag === 'PaymentRequired') {
-              trackOutcome('payment_required');
-              toast.failure(
-                'A professional subscription is required to add another inbox.'
-              );
-              navigateAfterLink();
-              return;
-            }
             if (err.tag === 'InboxBeingRemoved') {
               trackOutcome('inbox_being_removed');
               toast.failure(

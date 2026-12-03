@@ -312,8 +312,7 @@ device; the retired `/mobile-signup`, `/mobile-signup-sent`, and
 `/app/mobile-email-signup` paths forward there with their query. Existing
 members and the native apps keep their existing routes. Check the flow at
 390px with touch emulation and a short (about 660px) in-app-browser height.
-In a phone browser, finishing onboarding (Free, the trial's return from
-Stripe, or the routines step) ends on **Macro is better on desktop.** with
+In a phone browser, finishing onboarding (after team setup or the routines step) ends on **Macro is better on desktop.** with
 **Download app** (the App Store, or Google Play on Android) and **Continue in
 browser**, which enters the app where desktop would have gone. Computers and
 the native apps skip it.
@@ -343,14 +342,14 @@ resumes at work email. Regular `/app/login` retains the direct sign-in screen.
 Onboarding follows the app's light/dark setting. Light mode uses the marketing
 cream background, black headings, muted warm text, and brighter ivory inputs and
 integration tiles. Dark mode retains its black palette. Verify both modes at
-desktop and mobile widths, including the below-fold security and pricing details.
-For a safe local walkthrough with simulated connections and billing, use the real
+desktop and mobile widths, including the below-fold security details.
+For a safe local walkthrough with simulated connections, use the real
 view fixture documented in `apps/web/src/features/onboarding/browser-test/README.md`;
 `/?view=flow&theme=cream` forces its cream preview without changing account settings.
 
 The steps are workspace color (titled **Welcome to &lt;team name&gt;** for someone
 who joined a team; see [onboarding](onboarding.md#welcome--apponboarding)), feature interests, security, work Google account,
-personal Google account, tools, team, and plan selection. Color selection forks
+personal Google account, tools, team, and (when enabled) routines. Color selection forks
 the default Macro Light or Macro Dark theme for the current mode and pins the
 custom accent palette; it does not modify a built-in theme. Cream mode hides
 Pearl and centers the remaining five swatches. A selected Pearl falls back to Mint
@@ -395,10 +394,8 @@ authorization, and a connection that no longer counts shows Connect.
 A failed connection-status read disables every tile until its explicit retry. Verify unknown
 status never launches a duplicate OAuth flow and continuation remains possible.
 Someone already on a team when they leave the tools step (joined by invite
-link or by domain) never sees the team step: Continue finishes, on the team's
-paid plan for a licensed member or on Free for a member of a free team. Only a
-team's owner buys a plan, so a member of someone else's team never sees the
-plan step; joining a team on the team step finishes the same way. Pending
+link or by domain) never sees the team step: Continue advances directly to
+routines (when enabled) or finishes onboarding into the workspace. Pending
 email invites still show on the team step for acceptance, and a team created
 there shows the **You're on <team>** confirmation. Team setup retains invite
 acceptance, domain suggestions, and editable invite recipients; submitting the
@@ -426,84 +423,36 @@ who may invite (admins and owners, or anyone when non-admin invites are on) can
 create the first link; when they can't, the button shows an error toast.
 
 Personal-domain accounts (no suggested work domain) never see the create-team
-form. The step shows an **Invite friends.** referral screen instead ("Get $10 of
-AI credit for each person who signs up."), with friend email rows, **Copy
+form. The step shows an **Invite friends.** referral screen instead ("Share
+Macro with people you work with."), with friend email rows, **Copy
 referral link** (`/app/signup?referral_code=`), **Send N invites** (one referral
-invite per address, then the plan step; no team is created), and **Skip for
+invite per address, then routines or workspace finish; no team is created), and **Skip for
 now**. Send stays disabled until an address is valid; if none of the invites
 can be sent, the addresses stay on screen. On phones, the paired buttons stack
 full width.
 
-Members with an active or trialing license, including a license from their team,
-finish directly from the team step without visiting the plan page. The Continue
-button reads "Opening your workspace…" while saving; a failed save leaves the
-team step available to retry. Checkout returns still use the plan step to confirm
-payment. Session refreshes must preserve the mounted onboarding flow so
-completion finishes instead of repeatedly flashing or restarting.
+Continuing from the team step enters routines (when enabled) or finishes
+directly into the workspace. The Continue button reads "Opening your workspace…"
+while saving; a failed save leaves the team step available to retry. Session
+refreshes must preserve the mounted onboarding flow so completion finishes
+instead of repeatedly flashing or restarting.
 
 Finishing setup saves the onboarding record before marking the tutorial complete.
 The confirmed tutorial save updates the session cache before leaving. A successful
 finish must not show "Couldn't finish setup — please try again", including when
 a background session refresh overlaps it.
 
-The final screen shows “Free Claude & GPT for 30 days” and the trial button
-only after the server confirms first-subscription eligibility. Returning
-customers without an existing subscription see “Get more with Pro.” and
-`Get Pro` with paid monthly terms. Existing subscribers see `Manage subscription`
-to review their subscription and payment details. The “See more” scroll cue opens the pricing grid
-below, comparing Free, Pro, and Max. The grid loads monthly subscription prices
-from the billing catalog and describes Max as 10× Pro usage, without displaying
-dollar-denominated included AI allowances. Monthly prices use the compact
-`/usr/mo` unit on one line; Free email branding reads “Sent with Macro”.
-Free completes onboarding without a
-card. Pro returns to the account-specific Pro offer; Max starts standard paid
-checkout with no trial period. The trial copy and button stay on the Pro offer.
-The trial button requests 30 days free through Stripe Checkout, with no coupon
-required. Stripe collects the payment method for billing after the trial. Only a
-customer's first subscription qualifies, including canceled subscriptions in that
-check. Eligibility loading or failure disables Pro checkout without advertising
-a trial; a failed lookup offers `Try again`. A trial rejected at checkout
-shows the server explanation and refreshes eligibility, without automatically
-retrying as a paid purchase. Invite promotions retain their own offer and terms.
-Cancellation returns to this step. A successful return polls the server's license
-state, completes onboarding, and enters the app without an extra confirmation
-click. A pending webhook shows a retryable confirmation state. If the catalog
-cannot load, Free remains available, Pro still returns to its offer, and
-Business and Max checkout stay disabled until prices can be loaded with the
-retry action. The comparison shows Business and Max at their annual rates with
-the monthly rate noted (Pro is monthly only), includes an `Active routines` row
-(`10` / `1,000` / `3,000` / `10,000`), and clicking `Continue with Business` or
-`Continue with Max` opens a compact billing-cycle dialog to choose Annual
-(default) or Monthly before Stripe Checkout.
-Both completion paths preserve an original `next` destination and otherwise land on Home (`/app/home`). Old saved email,
-connector, building, and summary step names are migrated on resume. A lifecycle
-email can open a specific step with `/app/onboarding?step=<step>` (see
-[onboarding](onboarding.md#resume-link)). The step is kept in
-localStorage for that user. A checkout return or an in-progress Google sign-up
+Completion preserves an original `next` destination and otherwise lands on Home
+(`/app/home`). Old saved email, connector, building, summary, and plan step
+names are migrated on resume. A lifecycle email can open a specific step with
+`/app/onboarding?step=<step>` (see [onboarding](onboarding.md#resume-link)).
+The step is kept in localStorage for that user. An in-progress Google sign-up
 still wins, then saved progress, then the link.
 
 ## Public onboarding preview
 
-The standalone marketing development route `/onboarding-preview.html` continues
-from team setup to a final trial screen. The payment card starts with Apple Pay, Google Pay, and the card-number input,
-with no plan header or divider. The card scrolls internally at a maximum of
-360px or half the viewport height. Entering at least 15 digits in the local
-preview input reveals expiration, security code, country, and ZIP previews;
-clearing it hides them again. Use a test number such as `4242 4242 4242 4242`.
-For eligible customers, the primary CTA reads `Start 30 day trial`, with the billing and cancellation
-note immediately below it. The quiet `Continue as Guest` scroll cue beneath it
-moves focus to the below-fold Guest and Pro comparison,
-using the same layout as the security details. The table includes email account
-limits, the email watermark, AI, storage, and calls. Each comparison column ends
-with its own compact CTA. `Continue as Guest`
-finishes the preview without a confirmation modal; `Continue with Pro` in the
-comparison returns to the payment section and its heading.
-Reduced-motion users scroll immediately. Wallet buttons only display a
-preview message. The card number stays in the input only and is never sent or
-saved; the remaining fields are display-only. Both plan
-continuation buttons finish the preview at the login URL; they do not purchase a
-subscription. Back returns to team setup. This payment mock remains preview-only; the authenticated flow instead opens
-Stripe Checkout as described above.
+The standalone marketing development route `/onboarding-preview.html` finishes
+from team setup straight to the login URL.
 
 ## Mailpit (local email)
 

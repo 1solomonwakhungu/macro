@@ -95,9 +95,6 @@ export function Header() {
           >
             GitHub
           </a>
-          <a href="/#pricing" style={navItemStyle} class="hover-color">
-            Pricing
-          </a>
           <a
             href="https://www.youtube.com/channel/UCcn-1WTGff0X_RscGVtwljQ"
             target="_blank"

@@ -20,8 +20,7 @@ export function TeamSetup(props: {
           {props.title ?? 'Built for teams.'}
         </h1>
         <h2 class="mt-6 max-w-[440px] text-sm font-normal leading-6 text-ink-muted text-balance sm:text-[15px]">
-          {props.subtitle ??
-            'Bring your team into one workspace. Choose Free or upgrade for more AI and storage.'}
+          {props.subtitle ?? 'Bring your team into one workspace.'}
         </h2>
       </header>
       <div class="mt-9 w-full">{props.children}</div>

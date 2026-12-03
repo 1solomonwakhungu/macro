@@ -50,7 +50,6 @@ const mocks = vi.hoisted(() => ({
     | undefined,
   freePlan: false,
   modelsPending: false,
-  tier: 'max',
   currentEffort: 'low',
   openSettings: vi.fn(),
   capabilitiesPending: false,
@@ -142,14 +141,6 @@ vi.mock('../components/AgentGlyph', async (importOriginal) => ({
   AgentIcon: () => <span />,
 }));
 
-vi.mock('@queries/auth/ai-billing', () => ({
-  useAiBillingSummaryQuery: () => ({
-    isSuccess: true,
-    get data() {
-      return { tier: mocks.tier };
-    },
-  }),
-}));
 vi.mock('@queries/agents/capabilities', () => ({
   useAgentCapabilitiesQuery: (
     target: () => { model?: string } | undefined
@@ -451,7 +442,6 @@ describe('agent-led new conversation', () => {
     mocks.capabilitiesPending = false;
     mocks.freePlan = false;
     mocks.modelsPending = false;
-    mocks.tier = 'max';
     mocks.currentEffort = 'low';
     mocks.touch = false;
     localStorage.clear();
@@ -2764,26 +2754,19 @@ describe('agent-led new conversation', () => {
         .textContent
     ).toBe(before);
   });
-  it.each(['free', 'premium', 'max'])(
-    'uses the correct initial effort for %s',
-    async (tier) => {
-      mocks.tier = tier;
-      mocks.currentEffort = 'ultra';
-      const send = page(true, [], false, [], 'code');
-      const models = await openAgentModels('Cursor');
-      fireEvent.click(models.getByRole('button', { name: /^GPT-5/ }));
-      await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
-      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-      expect(send).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          effortOverride:
-            tier === 'max'
-              ? undefined
-              : { configId: 'cursor_effort', value: 'low' },
-        })
-      );
-    }
-  );
+  it('keeps the model default effort without plan-tier throttling', async () => {
+    mocks.currentEffort = 'ultra';
+    const send = page(true, [], false, [], 'code');
+    const models = await openAgentModels('Cursor');
+    fireEvent.click(models.getByRole('button', { name: /^GPT-5/ }));
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(send).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        effortOverride: undefined,
+      })
+    );
+  });
   it('passes opaque Thinking choices while discovery refreshes', async () => {
     const send = page();
     openAgents();

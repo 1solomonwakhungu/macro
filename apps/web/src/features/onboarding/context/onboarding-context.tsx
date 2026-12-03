@@ -1,14 +1,9 @@
-import type { PaidPlanTier } from '@app/features/paywall/plans';
 import type { AppEvents } from '@app/lib/analytics/app-events';
-import type { AiPlanCatalog } from '@service-auth/ai-billing-types';
-import type { BillingInterval } from '@service-auth/generated/schemas/billingInterval';
-import type { GtmInviteOffer } from '@service-auth/generated/schemas/gtmInviteOffer';
 import type {
   RoutineSuggestion,
   RoutineSuggestions,
 } from '@service-scheduled-action/generated/schemas';
 import { type Accessor, createContext, useContext } from 'solid-js';
-import type { CheckoutTerms } from '../core/checkout';
 import type { EmailAccount } from '../core/email-accounts';
 import type {
   SuggestionEdits,
@@ -26,8 +21,6 @@ export type Viewer = {
   id: string;
   email: string | undefined;
   tutorialComplete: boolean;
-  /** An active or trialing paid license. */
-  licensed: boolean;
 };
 
 export type ViewerState =
@@ -94,14 +87,9 @@ export type TeamDirectorySource = {
   retry(): void;
 };
 
-/** The promotion an invite link granted this account. */
-export type InviteOffer = GtmInviteOffer;
-
 export type CompletionResult = { t: 'completed' } | { t: 'failed' };
 
-type OnboardingEventName =
-  | Extract<keyof AppEvents, `onboarding_v4_${string}`>
-  | 'subscription_success';
+type OnboardingEventName = Extract<keyof AppEvents, `onboarding_v4_${string}`>;
 // The conditional mirrors the app's analytics signature so it can be passed through.
 type TrackOnboarding = <E extends OnboardingEventName>(
   event: E,
@@ -114,8 +102,6 @@ type TrackOnboarding = <E extends OnboardingEventName>(
  */
 export type OnboardingContext = {
   viewer: Accessor<ViewerState>;
-  /** Re-reads the viewer from the server, e.g. while a webhook settles. */
-  refreshViewer(): Promise<ViewerState>;
   createOnboardingRecord(): Accessor<Loadable<OnboardingRecord>>;
   createEmailAccounts(): EmailAccountsSource;
   /**
@@ -152,9 +138,8 @@ export type OnboardingContext = {
     notifyDomain: boolean;
   }): Promise<void>;
   /**
-   * Resolves whether the viewer joined: false when they chose not to, after
-   * a warning that joining ends their personal plan. Rejects on failure; the
-   * capability reports its own errors.
+   * Joins a pending team invite. Rejects on failure; the capability reports
+   * its own errors.
    */
   joinTeam(inviteId: string): Promise<boolean>;
   /**
@@ -170,25 +155,6 @@ export type OnboardingContext = {
   /** Copies the viewer's referral sign-up link. Rejects on failure; the
    * capability reports its own result. */
   copyReferralLink(): Promise<void>;
-  /** The invite promotion the account holds; null when it has none. */
-  createInviteOffer(): Accessor<Loadable<InviteOffer | null>>;
-  createTrialEligibility(): {
-    eligibility: Accessor<Loadable<boolean>>;
-    existingSubscription: Accessor<boolean>;
-    managing: Accessor<boolean>;
-    manage(): Promise<void>;
-    retry(): void;
-  };
-  createPlanCatalog(): {
-    catalog: Accessor<Loadable<AiPlanCatalog>>;
-    retry(): void;
-  };
-  /** The hosted checkout URL; rejects with a message fit to show. */
-  startCheckout(
-    tier: PaidPlanTier,
-    terms: CheckoutTerms,
-    interval: BillingInterval
-  ): Promise<string>;
   /**
    * Marks onboarding and the tutorial done and confirms the server agrees.
    * `skipped` records that the user left without going through the steps.

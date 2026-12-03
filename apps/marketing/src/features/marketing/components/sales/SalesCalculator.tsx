@@ -140,16 +140,15 @@ export function SalesCalculator(props: {
             </p>
             <p>
               <span>Macro</span>
-              <strong>{formatWholeUsd(result().macroCents)}/yr</strong>
+              <strong>Free</strong>
             </p>
           </div>
           <Show
             when={result().savedCents > 0}
             fallback={
               <p class="sales-calc-even">
-                Macro replaces all of it for{' '}
-                {formatWholeUsd(result().macroCents / seats() / 12)} a person
-                per month.
+                Select the tools your team pays for to estimate your yearly
+                savings with Macro.
               </p>
             }
           >
@@ -170,7 +169,7 @@ export function SalesCalculator(props: {
       </div>
       <p class="sales-calc-note">
         Monthly per-seat prices, billed yearly, from each tool’s pricing page in{' '}
-        {PRICES_CHECKED}. Macro is priced at Pro, $40 a seat per month.
+        {PRICES_CHECKED}.
       </p>
     </div>
   );

@@ -9,8 +9,7 @@ import {
   usePending,
 } from '@app/observability/flow';
 import { useSplitLayout } from '@components/app/split-layout/layout';
-import { useHasPaidAccess } from '@core/auth/license';
-import { defaultModelForPlan } from '@core/component/AI/constant';
+import { DEFAULT_MODEL } from '@core/component/AI/constant';
 import { toast } from '@core/component/Toast/Toast';
 import { enableRoutineStarterTemplates } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
@@ -76,10 +75,9 @@ import {
 function useSuggestionItems() {
   const source = useRoutineSuggestions();
   const catalog = useLoadedRoutineCatalog();
-  const hasPaidAccess = useHasPaidAccess();
   const starterTemplates = useFeatureFlag(enableRoutineStarterTemplates);
   const context = createMemo((): SuggestionContext => {
-    const model = defaultModelForPlan(hasPaidAccess());
+    const model = DEFAULT_MODEL;
     return {
       target: { kind: 'model', model },
       codeSteps: true,

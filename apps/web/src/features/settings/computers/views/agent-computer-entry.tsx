@@ -9,12 +9,11 @@ import { SettingsSelect } from '../../components/settings-select';
 import { WhereItRunsOption } from '../../components/where-it-runs-option';
 import { useTeamComputers } from '../primitives/team-computers';
 import { ComputerBuyFlow } from './computer-buy-flow';
-import { GetComputerRow, offerBlockedByPlan } from './MacroComputers';
+import { GetComputerRow } from './MacroComputers';
 
 /**
  * Whether the viewer can get the team a computer from Settings → Agents, and
- * the line that offers it: "Included with your plan · ready in minutes",
- * once one is on sale.
+ * the line that offers it once available.
  */
 export function useComputerOffer() {
   const isAdmin = useIsTeamAdmin();
@@ -26,9 +25,7 @@ export function useComputerOffer() {
       ? t('computers.includedReadyInMinutes')
       : undefined;
   return {
-    // A trialing team, or one with no paid plan, can't buy; Settings →
-    // Machines says why.
-    canBuy: () => canBuy() && !offerBlockedByPlan(offer),
+    canBuy,
     offerLine,
     hasComputers: () => computers().length > 0,
   };

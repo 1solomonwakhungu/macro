@@ -43,9 +43,9 @@ export function tierMonthlyCents(tool: SavingsTool, tier: SalesTier): number {
 export type SalesSavings = {
   /** Yearly cost of the selected tools for the whole team. */
   toolsCents: number;
-  /** Yearly cost of Macro's paid plan for the whole team. */
+  /** Yearly seat cost of Macro for the whole team ($0). */
   macroCents: number;
-  /** Yearly difference; zero when Macro costs the same or more. */
+  /** Yearly difference; zero when no tools are selected. */
   savedCents: number;
 };
 

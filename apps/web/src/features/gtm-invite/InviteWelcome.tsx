@@ -28,7 +28,7 @@ type WelcomeView =
   | { kind: 'expired' }
   | { kind: 'revoked' }
   | { kind: 'used' }
-  | { kind: 'welcome'; firstName: string; freeMonths: number };
+  | { kind: 'welcome'; firstName: string };
 
 /**
  * The public landing page for a GTM invite link (`/invite?token=…`): a
@@ -64,14 +64,12 @@ export function InviteWelcome() {
       return {
         kind: 'welcome',
         firstName: resolved.firstName,
-        freeMonths: resolved.freeMonths,
       };
     }
     return match<GtmInviteLinkStatus, WelcomeView>(resolved.status)
       .with('active', () => ({
         kind: 'welcome',
         firstName: resolved.firstName,
-        freeMonths: resolved.freeMonths,
       }))
       .with('expired', () => ({ kind: 'expired' }))
       .with('revoked', () => ({ kind: 'revoked' }))
@@ -155,11 +153,7 @@ export function InviteWelcome() {
                     </h1>
                     <p class="max-w-md text-sm leading-relaxed text-ink-muted">
                       Your Macro workspace is ready to set up. Bring your email,
-                      docs, and team together in one place — and your{' '}
-                      {details().freeMonths === 1
-                        ? 'first month'
-                        : `first ${details().freeMonths} months`}{' '}
-                      of Pro {details().freeMonths === 1 ? 'is' : 'are'} on us.
+                      docs, and team together in one place.
                     </p>
                   </div>
                   <div class="flex flex-col gap-3">

@@ -776,8 +776,6 @@ export default {
     tabAppearance: 'Aspetto',
     tabNotifications: 'Notifiche',
     tabShortcuts: 'Scorciatoie da tastiera',
-    tabUsage: 'Utilizzo',
-    tabBilling: 'Fatturazione',
     tabDownloads: 'Download',
     tabIosApp: 'App iOS',
     tabAndroidApp: 'App Android',

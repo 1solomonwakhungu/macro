@@ -749,8 +749,6 @@ export default {
     tabAppearance: 'Weergave',
     tabNotifications: 'Meldingen',
     tabShortcuts: 'Sneltoetsen',
-    tabUsage: 'Gebruik',
-    tabBilling: 'Facturering',
     tabDownloads: 'Downloads',
     tabIosApp: 'iOS-app',
     tabAndroidApp: 'Android-app',

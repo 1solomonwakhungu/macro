@@ -14,8 +14,6 @@ import {
   removalLockReason,
   roleLockReason,
   roleName,
-  seatPlanName,
-  seatPlanOptions,
   type TeamAgentMenuProps,
   type TeamMemberMenuProps,
 } from '../shared/team-member-menu';
@@ -129,8 +127,8 @@ function Choices(props: {
 }
 
 /**
- * A person's seat plan, role, CRM access and Remove in a sheet. Choosing a
- * plan or role, or Remove, closes it; the CRM switch changes in place.
+ * A person's role, CRM access and Remove in a sheet. Choosing a
+ * role, or Remove, closes it; the CRM switch changes in place.
  */
 export function TeamMemberMenu(props: TeamMemberMenuProps) {
   const [open, setOpen] = createSignal(false);
@@ -146,38 +144,6 @@ export function TeamMemberMenu(props: TeamMemberMenuProps) {
       open={open()}
       onOpenChange={setOpen}
     >
-      <Show when={props.plan}>
-        {(plan) => (
-          <Choices
-            label={t('teamMembers.plan')}
-            after={
-              <Show when={props.pendingDowngrade}>
-                <MobileDrawer.Item
-                  disabled={props.planPending}
-                  onClick={() => choose(() => props.onPlanChange(plan()))}
-                >
-                  {t('teamMembers.keepPlan', { plan: seatPlanName(plan()) })}
-                </MobileDrawer.Item>
-              </Show>
-            }
-          >
-            <For each={seatPlanOptions(props.annual)}>
-              {(option) => (
-                <Choice
-                  label={option.label}
-                  description={option.description}
-                  checked={option.value === plan()}
-                  disabled={props.planPending}
-                  onSelect={() => {
-                    if (option.value === plan()) return;
-                    choose(() => props.onPlanChange(option.value));
-                  }}
-                />
-              )}
-            </For>
-          </Choices>
-        )}
-      </Show>
       <Choices label={t('teamMembers.role')}>
         <Show
           when={!props.roleLock}

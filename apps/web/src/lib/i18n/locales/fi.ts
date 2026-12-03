@@ -749,8 +749,6 @@ export default {
     tabAppearance: 'Ulkoasu',
     tabNotifications: 'Ilmoitukset',
     tabShortcuts: 'Pikanäppäimet',
-    tabUsage: 'Käyttö',
-    tabBilling: 'Laskutus',
     tabDownloads: 'Lataukset',
     tabIosApp: 'iOS-sovellus',
     tabAndroidApp: 'Android-sovellus',

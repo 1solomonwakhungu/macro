@@ -136,12 +136,12 @@
     },
     {
       "source": "/account/billing.md",
-      "destination": "https://macro.com/pricing",
+      "destination": "https://macro.com/docs/support",
       "permanent": true
     },
     {
       "source": "/account/billing",
-      "destination": "https://macro.com/pricing",
+      "destination": "https://macro.com/docs/support",
       "permanent": true
     },
     {
@@ -376,12 +376,12 @@
     },
     {
       "source": "/faq",
-      "destination": "https://macro.com/pricing",
+      "destination": "https://macro.com/docs/support",
       "permanent": true
     },
     {
       "source": "/faq.md",
-      "destination": "https://macro.com/pricing",
+      "destination": "https://macro.com/docs/support",
       "permanent": true
     },
     {

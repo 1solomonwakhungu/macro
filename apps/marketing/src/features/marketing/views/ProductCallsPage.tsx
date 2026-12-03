@@ -45,13 +45,8 @@ const callsFaq = [
     a: 'You can bring a transcript into Macro as a document and use it as agent context. This is separate from recording a call in Macro.',
   },
   {
-    q: 'Which plan includes calls?',
-    a: (
-      <>
-        Calls, recording, and transcription are included in paid plans. See{' '}
-        <a href="/pricing">current pricing</a> for details.
-      </>
-    ),
+    q: 'Are calls, recording, and transcription included?',
+    a: 'Yes. Calls, recording, and transcription are included in Macro.',
   },
 ];
 

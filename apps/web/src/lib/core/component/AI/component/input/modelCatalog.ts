@@ -9,8 +9,6 @@ export type CatalogModelOption = {
    * name), also available as a search term.
    */
   group?: string;
-  /** Listed but not selectable on the user's plan; choosing it calls `onLocked`. */
-  locked?: boolean;
 };
 
 export type ModelProviderGroup = {

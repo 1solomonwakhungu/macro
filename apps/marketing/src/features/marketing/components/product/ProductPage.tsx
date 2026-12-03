@@ -44,7 +44,6 @@ export function ProductPage(props: ParentProps<{ auraAccent?: string }>) {
 
 const productIcons = {
   Workspace: StackIcon,
-  Pricing: StackIcon,
   Email: EmailIcon,
   Tasks: TasksIcon,
   Chat: ChatIcon,

@@ -13,10 +13,6 @@ import {
 import type { ObjectLike, ResultError } from '@core/util/result';
 import type { SafeFetchInit } from '@core/util/safeFetch';
 import type { Result } from 'neverthrow';
-import {
-  type AI_USAGE_LIMIT_ERROR,
-  aiUsageErrorResponseHandler,
-} from '../ai-usage-limit';
 import type { NotionImportReport } from './generated/schemas';
 
 export type { NotionImportReport } from './generated/schemas';
@@ -200,14 +196,10 @@ export const importClient = {
 
   /** Accept staged rows (starts import jobs) and/or discard staged rows. */
   async runImport(args: { import_ids: string[]; discard_ids: string[] }) {
-    return await fetchWithToken<RunImportOutcome, typeof AI_USAGE_LIMIT_ERROR>(
-      `${dcsHost}/import/run`,
-      {
-        method: 'POST',
-        body: JSON.stringify(args),
-        errorResponseHandler: aiUsageErrorResponseHandler,
-      }
-    );
+    return await fetchWithToken<RunImportOutcome>(`${dcsHost}/import/run`, {
+      method: 'POST',
+      body: JSON.stringify(args),
+    });
   },
 
   /** Discover candidates for manual selection. */

@@ -212,7 +212,7 @@ Home uses the shared app font and composer theme tokens; hover states use the sa
 Type in “Type @ to reference / for skills”, use the attachment button for
 attachments and the model menu to choose a model, then press Enter or Send to
 create and open an AI chat. If chat creation fails, the submitted text and attachments
-are restored, including before a chat-limit paywall opens. With agents disabled,
+are restored. With agents disabled,
 the input stays 32px above the vertical center. With agents enabled, the
 composer uses the same topbar offset and 24/64 padding as the Agents
 new-conversation page so the two inputs share a baseline. The space below

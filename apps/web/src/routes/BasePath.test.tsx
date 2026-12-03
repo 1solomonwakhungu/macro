@@ -23,10 +23,6 @@ const mocks = vi.hoisted(() => ({
   setRouterSearch: (_value: string) => {},
 }));
 
-vi.mock('@app/features/paywall/use-checkout-completion-listener', () => ({
-  useCheckoutCompletionListener: () => () => false,
-}));
-
 vi.mock('@core/auth/logout', () => ({
   clearLocalAuthSession: mocks.clearLocalAuthSession,
 }));
@@ -244,15 +240,12 @@ describe('BasePathComponent', () => {
       await vi.waitFor(() => expect(mocks.fetchUserInfo).toHaveBeenCalled());
       expect(mocks.navigate).not.toHaveBeenCalled();
 
-      mocks.setRouterSearch('?upgrade=true&referral_code=late');
-      await vi.waitFor(() =>
-        expect(sessionStorage.getItem('showUpgradeModal')).toBe('true')
-      );
+      mocks.setRouterSearch('?referral_code=late');
       resolveUserInfo({ authenticated });
 
       await vi.waitFor(() =>
         expect(mocks.navigate).toHaveBeenCalledWith(
-          `${authenticated ? DEFAULT_ROUTE : '/welcome'}?upgrade=true&referral_code=late`,
+          `${authenticated ? DEFAULT_ROUTE : '/welcome'}?referral_code=late`,
           { replace: true }
         )
       );
@@ -261,7 +254,7 @@ describe('BasePathComponent', () => {
 
   it('preserves native hash-router queries when entering the app', async () => {
     mocks.nativeMobile = true;
-    mocks.setRouterSearch('?upgrade=true&referral_code=invite');
+    mocks.setRouterSearch('?referral_code=invite');
     window.history.replaceState({}, '', `/#/${mocks.routerSearch()}`);
     mocks.fetchUserInfo.mockResolvedValue({ authenticated: true });
 
@@ -273,7 +266,6 @@ describe('BasePathComponent', () => {
         { replace: true }
       );
     });
-    expect(sessionStorage.getItem('showUpgradeModal')).toBe('true');
   });
 
   it('preserves native hash-router queries when sending a new user to welcome', async () => {

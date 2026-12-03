@@ -10,10 +10,6 @@ import type { SafeFetchInit } from '@core/util/safeFetch';
 import type { DocumentTextPart } from '@service-cognition/generated/schemas/documentTextPart';
 import { err, ok, type Result } from 'neverthrow';
 import type OpenAI from 'openai';
-import {
-  type AI_USAGE_LIMIT_ERROR,
-  aiUsageErrorResponseHandler,
-} from '../ai-usage-limit';
 import type { AddServerRequest } from './generated/schemas/addServerRequest';
 import type { CatalogPage } from './generated/schemas/catalogPage';
 import type { Connector } from './generated/schemas/connector';
@@ -237,26 +233,21 @@ export const cognitionApiServiceClient = {
   },
 
   async databaseQuery(args: DatabaseQueryRequest) {
-    return fetchWithToken<DatabaseQueryAnswer, typeof AI_USAGE_LIMIT_ERROR>(
-      `${dcsHost}/database-query`,
-      {
-        method: 'POST',
-        body: JSON.stringify(args),
-        errorResponseHandler: aiUsageErrorResponseHandler,
-      }
-    );
+    return fetchWithToken<DatabaseQueryAnswer>(`${dcsHost}/database-query`, {
+      method: 'POST',
+      body: JSON.stringify(args),
+    });
   },
 
   async structuredCompletion(args: StructuredCompletionRequest) {
     return (
-      await fetchWithToken<
-        StructuredCompletionResponse,
-        typeof AI_USAGE_LIMIT_ERROR
-      >(`${dcsHost}/structured-completion`, {
-        method: 'POST',
-        body: JSON.stringify(args),
-        errorResponseHandler: aiUsageErrorResponseHandler,
-      })
+      await fetchWithToken<StructuredCompletionResponse>(
+        `${dcsHost}/structured-completion`,
+        {
+          method: 'POST',
+          body: JSON.stringify(args),
+        }
+      )
     ).map((result) => result);
   },
 };

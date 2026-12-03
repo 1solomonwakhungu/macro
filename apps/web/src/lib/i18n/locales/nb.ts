@@ -746,8 +746,6 @@ export default {
     tabAppearance: 'Utseende',
     tabNotifications: 'Varsler',
     tabShortcuts: 'Hurtigtaster',
-    tabUsage: 'Bruk',
-    tabBilling: 'Fakturering',
     tabDownloads: 'Nedlastinger',
     tabIosApp: 'iOS-app',
     tabAndroidApp: 'Android-app',

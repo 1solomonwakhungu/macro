@@ -14,7 +14,7 @@ the website.
 - Update app links to `https://docs.macro.com/<page>#<heading>` in the same change when you rename, move, or remove a page or heading.
 - Component adapters and document styles live in `apps/marketing/src/features/documentation`.
 - Keep the retired MCP tool reference unpublished; redirect its old URLs to MCP setup.
-- Keep billing guidance on `/pricing`; redirect the retired billing guide there. Keep the keyboard shortcut reference in the app and redirect its retired web guide to Support.
+- Redirect the retired billing and keyboard shortcut guides to Support.
 - Keep one content source. Feature guides render in the feature page’s expandable reference section; do not publish duplicate standalone pages.
 - When consolidating a page, preserve its useful details and add permanent records to `docs.json` and `apps/marketing/seo/page-redirects.json`; run the marketing redirect check and follow the ordered host cutover in README.md.
 

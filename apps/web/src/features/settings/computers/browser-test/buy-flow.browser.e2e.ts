@@ -106,7 +106,7 @@ async function openBuyFlow(
     return answer(route);
   });
   await page.goto('/?after=guided');
-  await page.getByRole('button', { name: 'Get a computer' }).click();
+  await page.getByRole('button', { name: 'Create computer' }).click();
   await expect(dialog(page)).toBeVisible();
   opened();
 }
@@ -141,12 +141,12 @@ for (const ending of ["Chat with Maya's Agent", 'Add another agent'] as const)
     });
 
     await page.goto('/?after=guided');
-    // Get a Macro computer leads Machines, with its facts.
+    // Add a Macro computer leads Machines, with its facts.
     const entry = page.locator('[data-settings-target="get-macro-computer"]');
     await expect(
-      entry.getByRole('heading', { name: 'Get a Macro computer' })
+      entry.getByRole('heading', { name: 'Add a Macro computer' })
     ).toBeVisible();
-    await page.getByRole('button', { name: 'Get a computer' }).click();
+    await page.getByRole('button', { name: 'Create computer' }).click();
     await expect(dialog(page)).toBeVisible();
     await expect(
       dialog(page).getByRole('status', { name: 'Loading the computer' })
@@ -158,8 +158,13 @@ for (const ending of ["Chat with Maya's Agent", 'Add another agent'] as const)
     const phone = test.info().project.name === 'phone';
     await expect(steps.getByRole('listitem')).toHaveText(
       phone
-        ? ['Buy', 'Agent', 'Your AI', 'Create']
-        : ['Buy computer', 'Configure agent', 'Bring your AI', 'Create agent']
+        ? ['Create', 'Agent', 'Your AI', 'Create']
+        : [
+            'Create computer',
+            'Configure agent',
+            'Bring your AI',
+            'Create agent',
+          ]
     );
     // One line on a phone: every step shares the first step's top edge.
     const tops = await steps
@@ -169,12 +174,12 @@ for (const ending of ["Chat with Maya's Agent", 'Add another agent'] as const)
       );
     expect(new Set(tops).size).toBe(1);
     await expect(
-      dialog(page).getByText('4 vCPU · 8 GB · 100 GB · Included with your plan')
+      dialog(page).getByText('4 vCPU · 8 GB · 100 GB · Ready to launch')
     ).toBeVisible();
     await shoot(page, 'buy-computer');
 
     await dialog(page)
-      .getByRole('button', { name: 'Buy', exact: true })
+      .getByRole('button', { name: 'Create', exact: true })
       .click();
     // Buy waits up to five seconds for the computer before setup goes on.
     await expect(
@@ -235,7 +240,7 @@ for (const ending of ["Chat with Maya's Agent", 'Add another agent'] as const)
       name: 'Which Claude should it use?',
     });
     await expect(
-      claudeChoice.getByRole('radio', { name: 'Macro credits' })
+      claudeChoice.getByRole('radio', { name: 'Built-in AI' })
     ).not.toBeChecked();
     await expect(
       page.locator('[data-runtime-row="Maya\'s Agent Box"]')
@@ -312,15 +317,15 @@ for (const ending of ["Chat with Maya's Agent", 'Add another agent'] as const)
     await shoot(page, 'buy-claude-code');
 
     await dialog(page)
-      .getByRole('button', { name: 'Use Macro credits instead' })
+      .getByRole('button', { name: 'Use built-in AI instead' })
       .click();
     await expect(
       dialog(page).getByRole('heading', { name: "Maya's Agent is ready" })
     ).toBeVisible({ timeout: 10_000 });
     await expect(progress).toHaveCount(0);
-    // Bring your AI was visited, so credits complete it rather than skip it.
+    // Bring your AI was visited, so built-in AI completes it rather than skips it.
     await expect(steps.getByRole('listitem').nth(2)).toContainText(
-      'Macro credits'
+      'Built-in AI'
     );
     await expect(steps.getByRole('listitem').nth(2)).not.toContainText(
       'skipped'
@@ -432,9 +437,11 @@ test('keeps both Claude options reachable above the footer at short heights, wit
   );
 
   await page.goto('/?after=guided');
-  await page.getByRole('button', { name: 'Get a computer' }).click();
-  await dialog(page).getByRole('button', { name: 'Buy', exact: true }).click();
-  // Buy waits up to five seconds for the computer before setup goes on.
+  await page.getByRole('button', { name: 'Create computer' }).click();
+  await dialog(page)
+    .getByRole('button', { name: 'Create', exact: true })
+    .click();
+  // Create waits up to five seconds for the computer before setup goes on.
   await expect(
     dialog(page).getByRole('heading', { name: "Let's set up an agent on it" })
   ).toBeVisible({ timeout: 10_000 });
@@ -448,9 +455,9 @@ test('keeps both Claude options reachable above the footer at short heights, wit
     dialog(page).getByRole('list', { name: 'Setup progress' })
   ).toHaveCount(0);
 
-  // The purchase toast is its own layer; let it go before checking cover.
+  // The toast is its own layer; let it go before checking cover.
   await expect(
-    page.getByText('Computer purchased. Provisioning now.')
+    page.getByText('Computer created. Provisioning now.')
   ).toHaveCount(0, { timeout: 15_000 });
   const claudeChoice = dialog(page).getByRole('radiogroup', {
     name: 'Which Claude should it use?',
@@ -462,7 +469,7 @@ test('keeps both Claude options reachable above the footer at short heights, wit
       width: page.viewportSize()?.width ?? 1280,
       height,
     });
-    for (const name of ['Your Claude account', 'Macro credits']) {
+    for (const name of ['Your Claude account', 'Built-in AI']) {
       // The option is the segment around its visually hidden radio.
       const option = claudeChoice.getByRole('radio', { name }).locator('..');
       await option.scrollIntoViewIfNeeded();
@@ -503,8 +510,10 @@ test('a failed setup says why, offers Retry, and carries on after it', async ({
   });
 
   await page.goto('/?after=guided');
-  await page.getByRole('button', { name: 'Get a computer' }).click();
-  await dialog(page).getByRole('button', { name: 'Buy', exact: true }).click();
+  await page.getByRole('button', { name: 'Create computer' }).click();
+  await dialog(page)
+    .getByRole('button', { name: 'Create', exact: true })
+    .click();
 
   // One banner at the top says what failed and why, in place of the line.
   const banner = dialog(page).getByRole('alert');
@@ -536,51 +545,6 @@ test('a failed setup says why, offers Retry, and carries on after it', async ({
   ).toBeVisible();
 });
 
-test('a team without a paid plan is told so and sent to Billing', async ({
-  page,
-}) => {
-  let calls = 0;
-  await openBuyFlow(page, (route) => {
-    calls++;
-    return json(route, 422, { message: 'the team has no active subscription' });
-  });
-  const alert = dialog(page).getByRole('alert');
-  await expect(alert).toBeVisible();
-  await shoot(page, 'error-no-plan');
-  await expect(alert).toHaveText(
-    'Computers need a paid Macro plan. Your team does not have one yet.'
-  );
-  // A 422 is final: no retries, and no retry offered.
-  expect(calls).toBe(1);
-  await expect(dialog(page).getByRole('button', { name: 'Retry' })).toHaveCount(
-    0
-  );
-  await dialog(page).getByRole('button', { name: 'Go to Billing' }).click();
-  expect(
-    await page.evaluate(() => window.computerFixture.settingsOpened())
-  ).toBe('Billing');
-});
-
-test('a trialing team is told computers come after the trial', async ({
-  page,
-}) => {
-  await openBuyFlow(page, (route) =>
-    json(route, 403, {
-      message: 'Computers are available on paid plans.',
-      code: 'team_on_trial',
-    })
-  );
-  const alert = dialog(page).getByRole('alert');
-  await expect(alert).toBeVisible();
-  await shoot(page, 'error-trial');
-  await expect(alert).toHaveText(
-    'Computers can be added once your trial ends and your team is on a paid plan.'
-  );
-  await expect(
-    dialog(page).getByRole('button', { name: 'Go to Billing' })
-  ).toBeVisible();
-});
-
 test('an account outside the rollout is told computers are not available to it', async ({
   page,
 }) => {
@@ -595,14 +559,11 @@ test('an account outside the rollout is told computers are not available to it',
   );
 });
 
-test('computers being unavailable, and a billing provider failure, each read as what they are', async ({
-  page,
-}) => {
-  let status = 503;
+test('computers being unavailable reads as what it is', async ({ page }) => {
   let calls = 0;
   await openBuyFlow(page, (route) => {
     calls++;
-    return json(route, status, { message: 'upstream' });
+    return json(route, 503, { message: 'upstream' });
   });
   const alert = dialog(page).getByRole('alert');
   await expect(alert).toHaveText(
@@ -611,13 +572,6 @@ test('computers being unavailable, and a billing provider failure, each read as 
   await shoot(page, 'error-unavailable');
   // One retry on a 5xx, never more.
   expect(calls).toBe(2);
-
-  status = 502;
-  await dialog(page).getByRole('button', { name: 'Retry' }).click();
-  await expect(alert).toHaveText(
-    "Couldn't check your team's plan. Try again in a moment."
-  );
-  await shoot(page, 'error-provider');
 });
 
 test('a dropped connection says so and Retry loads the computer', async ({
@@ -636,7 +590,7 @@ test('a dropped connection says so and Retry loads the computer', async ({
   failing = false;
   await dialog(page).getByRole('button', { name: 'Retry' }).click();
   await expect(
-    dialog(page).getByText('4 vCPU · 8 GB · 100 GB · Included with your plan')
+    dialog(page).getByText('4 vCPU · 8 GB · 100 GB · Ready to launch')
   ).toBeVisible();
 });
 
@@ -661,11 +615,11 @@ test('a request that never answers times out instead of spinning forever', async
   hanging = false;
   await dialog(page).getByRole('button', { name: 'Retry' }).click();
   await expect(
-    dialog(page).getByText('4 vCPU · 8 GB · 100 GB · Included with your plan')
+    dialog(page).getByText('4 vCPU · 8 GB · 100 GB · Ready to launch')
   ).toBeVisible();
 });
 
-test('with the computer sold out, the step shows only why', async ({
+test('with the computer unavailable, the step shows only why', async ({
   page,
 }) => {
   await openBuyFlow(page, (route) =>
@@ -678,9 +632,9 @@ test('with the computer sold out, the step shows only why', async ({
     "Macro's hosts have no room for a new computer. Try again later."
   );
   await expect(dialog(page).getByLabel('Name')).toHaveCount(0);
-  await expect(dialog(page).getByRole('button', { name: /^Buy/ })).toHaveCount(
-    0
-  );
+  await expect(
+    dialog(page).getByRole('button', { name: /^Create/ })
+  ).toHaveCount(0);
   await shoot(page, 'sold-out');
 });
 
@@ -721,13 +675,15 @@ test('Buy is one dialog with no steps: it gets the computer, sets up its agent, 
   });
 
   await page.goto('/');
-  await page.getByRole('button', { name: 'Get a computer' }).click();
+  await page.getByRole('button', { name: 'Create computer' }).click();
   const steps = dialog(page).getByRole('list', { name: 'Setup steps' });
   await expect(dialog(page)).toContainText("It's ready in a couple of seconds");
   await expect(steps).toHaveCount(0);
-  await dialog(page).getByRole('button', { name: 'Buy', exact: true }).click();
+  await dialog(page)
+    .getByRole('button', { name: 'Create', exact: true })
+    .click();
   await expect(
-    dialog(page).getByRole('button', { name: 'Getting your computer…' })
+    dialog(page).getByRole('button', { name: 'Creating your computer…' })
   ).toBeVisible();
   // One status, on the button: no second line under it.
   await expect(dialog(page).getByText('Starting it…')).toHaveCount(0);
@@ -796,8 +752,10 @@ test('a runtime outside the rollout says so, and Retry visibly tries again', asy
   await page.evaluate(() => {
     window.computerFixture.claude.signOut = 'rollout_disabled';
   });
-  await page.getByRole('button', { name: 'Get a computer' }).click();
-  await dialog(page).getByRole('button', { name: 'Buy', exact: true }).click();
+  await page.getByRole('button', { name: 'Create computer' }).click();
+  await dialog(page)
+    .getByRole('button', { name: 'Create', exact: true })
+    .click();
   await page.evaluate(
     ([registered]) => {
       window.computerFixture.setHarnesses([registered]);
@@ -872,8 +830,10 @@ test('a caller without rights to the computer is told so, with no Retry', async 
   await page.evaluate(() => {
     window.computerFixture.claude.signOut = 'forbidden';
   });
-  await page.getByRole('button', { name: 'Get a computer' }).click();
-  await dialog(page).getByRole('button', { name: 'Buy', exact: true }).click();
+  await page.getByRole('button', { name: 'Create computer' }).click();
+  await dialog(page)
+    .getByRole('button', { name: 'Create', exact: true })
+    .click();
   await page.evaluate(
     ([registered]) => {
       window.computerFixture.setHarnesses([registered]);
@@ -926,19 +886,21 @@ test('no room reads as sold out until the offer is read again', async ({
   });
 
   await page.goto('/');
-  await page.getByRole('button', { name: 'Get a computer' }).click();
-  await dialog(page).getByRole('button', { name: 'Buy', exact: true }).click();
+  await page.getByRole('button', { name: 'Create computer' }).click();
+  await dialog(page)
+    .getByRole('button', { name: 'Create', exact: true })
+    .click();
   await expect(dialog(page)).toContainText('No room for a computer right now');
   await expect(
-    dialog(page).getByText('4 vCPU · 8 GB · 100 GB · Sold out')
+    dialog(page).getByText('4 vCPU · 8 GB · 100 GB · Unavailable')
   ).toBeVisible();
   await expect(
-    dialog(page).getByRole('button', { name: 'Buy', exact: true })
+    dialog(page).getByRole('button', { name: 'Create', exact: true })
   ).toBeDisabled();
 
-  // The offer read again after the refusal has room: Buy is enabled again.
+  // The offer read again after the refusal has room: Create is enabled again.
   releaseOffer();
   await expect(
-    dialog(page).getByRole('button', { name: 'Buy', exact: true })
+    dialog(page).getByRole('button', { name: 'Create', exact: true })
   ).toBeEnabled();
 });

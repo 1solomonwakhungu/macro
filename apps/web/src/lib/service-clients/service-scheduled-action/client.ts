@@ -6,18 +6,10 @@ import {
 import type { ObjectLike, ResultError } from '@core/util/result';
 import { type SafeFetchInit, statusError } from '@core/util/safeFetch';
 import { ok, type Result } from 'neverthrow';
-import {
-  type AI_USAGE_LIMIT_ERROR,
-  aiUsageErrorResponseHandler,
-  readAiUsageLimitError,
-} from '../ai-usage-limit';
 import { type ROUTINE_APPS_ERROR, readRoutineAppsError } from './routine-apps';
 
-/** Draft failures the dialog words on its own, beside usage limits. */
-export type DraftErrorCode =
-  | typeof AI_USAGE_LIMIT_ERROR
-  | 'PAYLOAD_TOO_LARGE'
-  | 'TIMEOUT';
+/** Draft failures the dialog words on its own. */
+export type DraftErrorCode = 'PAYLOAD_TOO_LARGE' | 'TIMEOUT';
 
 async function draftErrorResponseHandler(
   response: Response
@@ -28,20 +20,14 @@ async function draftErrorResponseHandler(
   if (response.status === 408 || response.status === 504) {
     return { code: 'TIMEOUT', message: 'Request timed out' };
   }
-  return aiUsageErrorResponseHandler(response);
+  return statusError(response.status);
 }
 
-/** Why a run didn't start: usage limits, and the routine's apps. */
-export type RunErrorCode =
-  | typeof AI_USAGE_LIMIT_ERROR
-  | typeof ROUTINE_APPS_ERROR;
+/** Why a run didn't start: the routine's apps. */
+export type RunErrorCode = typeof ROUTINE_APPS_ERROR;
 
 async function runErrorResponseHandler(response: Response) {
-  return (
-    (await readAiUsageLimitError(response)) ??
-    (await readRoutineAppsError(response)) ??
-    statusError(response.status)
-  );
+  return (await readRoutineAppsError(response)) ?? statusError(response.status);
 }
 
 /** Why a background draft didn't start, beside the blocking draft's reasons. */
@@ -91,11 +77,6 @@ import type {
   SuggestionFeed,
   UnusableKnob,
 } from './generated/schemas';
-
-import {
-  type ROUTINE_LIMIT_ERROR,
-  routineLimitErrorResponseHandler,
-} from './routine-limit';
 
 /** How `POST /suggestions/regenerate` answered. */
 export type RegenerateAnswer =
@@ -176,14 +157,13 @@ export const scheduledActionClient = {
     body: ActionConfiguration,
     options: { suggestionId?: string } = {}
   ) =>
-    fetchWithToken<ScheduledAction, typeof ROUTINE_LIMIT_ERROR>(
+    fetchWithToken<ScheduledAction>(
       options.suggestionId
         ? `${scheduledActionHost}/scheduled-actions?${new URLSearchParams({ suggestion_id: options.suggestionId })}`
         : `${scheduledActionHost}/scheduled-actions`,
       {
         method: 'POST',
         body: JSON.stringify(body),
-        errorResponseHandler: routineLimitErrorResponseHandler,
       }
     ),
 
@@ -191,24 +171,22 @@ export const scheduledActionClient = {
     scheduleId: string;
     body: ActionConfigurationUpdate;
   }) =>
-    fetchWithToken<ScheduledAction, typeof ROUTINE_LIMIT_ERROR>(
+    fetchWithToken<ScheduledAction>(
       `${scheduledActionHost}/scheduled-actions/${args.scheduleId}`,
       {
         method: 'PUT',
         body: JSON.stringify(args.body),
-        errorResponseHandler: routineLimitErrorResponseHandler,
       }
     ),
 
   setEnabled: async (args: { scheduleId: string; enabled: boolean }) =>
-    fetchWithToken<ScheduledAction, typeof ROUTINE_LIMIT_ERROR>(
+    fetchWithToken<ScheduledAction>(
       `${scheduledActionHost}/scheduled-actions/${args.scheduleId}/enabled`,
       {
         method: 'PUT',
         body: JSON.stringify({
           enabled: args.enabled,
         } satisfies SetScheduledActionEnabled),
-        errorResponseHandler: routineLimitErrorResponseHandler,
       }
     ),
 
@@ -333,12 +311,11 @@ export const scheduledActionClient = {
     }),
 
   activateTemplate: (args: { templateId: string; body: ActionConfiguration }) =>
-    fetchWithToken<ScheduledAction, typeof ROUTINE_LIMIT_ERROR>(
+    fetchWithToken<ScheduledAction>(
       `${scheduledActionHost}/scheduled-actions/${args.templateId}/template/activate`,
       {
         method: 'POST',
         body: JSON.stringify(args.body),
-        errorResponseHandler: routineLimitErrorResponseHandler,
       }
     ),
 

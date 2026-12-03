@@ -131,19 +131,6 @@ describe('offerFailure', () => {
   const failure = (code: string) =>
     new ThrownResultError([{ code, message: 'server wording' }]);
 
-  it('sends plan problems to Billing without a retry', () => {
-    expect(offerFailure(failure('NO_PAID_PLAN'))).toEqual({
-      message:
-        'Computers need a paid Macro plan. Your team does not have one yet.',
-      remedy: 'billing',
-    });
-    expect(offerFailure(failure('TEAM_ON_TRIAL'))).toEqual({
-      message:
-        'Computers can be added once your trial ends and your team is on a paid plan.',
-      remedy: 'billing',
-    });
-  });
-
   it('offers nothing to an account outside the rollout', () => {
     expect(offerFailure(failure('ROLLOUT_DISABLED'))).toEqual({
       message: "Computers aren't available for this account yet.",
@@ -154,10 +141,6 @@ describe('offerFailure', () => {
   it('names each transient cause and offers a retry', () => {
     expect(offerFailure(failure('COMPUTERS_UNAVAILABLE'))).toEqual({
       message: "Computers aren't available right now. Try again later.",
-      remedy: 'retry',
-    });
-    expect(offerFailure(failure('BILLING_PROVIDER_FAILED'))).toEqual({
-      message: "Couldn't check your team's plan. Try again in a moment.",
       remedy: 'retry',
     });
     expect(offerFailure(failure('TIMED_OUT'))).toEqual({

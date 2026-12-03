@@ -1,8 +1,6 @@
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
-import { confirmJoiningTeam } from '@app/features/team-invitations/confirm-join-team';
 import { useUserId } from '@core/context/user';
 import { getDisplayName, tryMacroId } from '@core/user';
-import { fireAndForget } from '@core/util/fireAndForget';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import SpinnerIcon from '@icon/system/regular/spinner.svg';
@@ -260,25 +258,14 @@ function TeamInvites() {
   const rejectMutation = useRejectInvitationMutation();
 
   const invites = () => userInvitesQuery.data?.invites ?? [];
-  // The invite being confirmed: asking first reads billing and may open a
-  // dialog, and a second click meanwhile (on any invite: one team at a time)
-  // opens no second dialog and sends no second join.
-  const [confirming, setConfirming] = createSignal<string>();
-  const accept = async (teamInviteId: string) => {
-    if (confirming() || joinTeamMutation.isPending) return;
-    setConfirming(teamInviteId);
-    try {
-      if (!(await confirmJoiningTeam())) return;
-      joinTeamMutation.mutate({ teamInviteId });
-    } finally {
-      setConfirming(undefined);
-    }
+  const accept = (teamInviteId: string) => {
+    if (joinTeamMutation.isPending) return;
+    joinTeamMutation.mutate({ teamInviteId });
   };
 
   const isAccepting = (inviteId: string) =>
-    confirming() === inviteId ||
-    (joinTeamMutation.isPending &&
-      joinTeamMutation.variables?.teamInviteId === inviteId);
+    joinTeamMutation.isPending &&
+    joinTeamMutation.variables?.teamInviteId === inviteId;
   const isDeclining = (inviteId: string) =>
     rejectMutation.isPending &&
     rejectMutation.variables?.teamInviteId === inviteId;
@@ -295,7 +282,7 @@ function TeamInvites() {
               {(invite) => (
                 <UserInviteRow
                   invite={invite}
-                  onAccept={() => fireAndForget(accept(invite.id), 'team')}
+                  onAccept={() => accept(invite.id)}
                   onDecline={() =>
                     rejectMutation.mutate({ teamInviteId: invite.id })
                   }

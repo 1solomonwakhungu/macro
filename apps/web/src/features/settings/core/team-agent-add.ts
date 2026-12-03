@@ -6,7 +6,6 @@ import { purchaseRefusalOf } from '../computers/core/purchase-refusal';
 export type AddRefusal =
   | 'invalid'
   | 'not_enabled'
-  | 'on_trial'
   | 'unavailable'
   | 'in_progress'
   | 'repository'
@@ -27,7 +26,7 @@ export function addRefusal(error: unknown): Refusal {
     return match(shared)
       .returnType<Refusal>()
       .with('NO_ROOM', () => ({ kind: 'no_room' }))
-      .with('TEAM_ON_TRIAL', () => ({ kind: 'refused', reason: 'on_trial' }))
+      .with('TEAM_ON_TRIAL', () => ({ kind: 'refused', reason: 'unavailable' }))
       .with('INVITE_IN_PROGRESS', () => ({
         kind: 'refused',
         reason: 'in_progress',

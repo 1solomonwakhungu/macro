@@ -5,13 +5,11 @@ import {
 } from '@app/features/dictation/components/dictation-controls';
 import { createComposerDictation } from '@app/features/dictation/composer-dictation';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
-import { useHasPaidAccess } from '@core/auth/license';
 import type { ChatSendInput } from '@core/component/AI/component/input/buildRequest';
 import { ModelSelector } from '@core/component/AI/component/input/ModelSelector';
 import {
-  defaultModelForPlan,
+  DEFAULT_MODEL,
   type Model,
-  modelsForPlan,
   PAID_MODELS,
   SUPPORTED_ATTACHMENT_EXTENSIONS,
 } from '@core/component/AI/constant';
@@ -25,7 +23,6 @@ import { ComposerEditor } from '@core/component/LexicalMarkdown/component/Compos
 import { createComposerLayout } from '@core/component/LexicalMarkdown/utils/create-composer-layout';
 import { toast } from '@core/component/Toast/Toast';
 import { fileTypeToBlockName } from '@core/constant/allBlocks';
-import { PaywallKey, usePaywallState } from '@core/constant/PaywallState';
 import { TOKENS } from '@core/hotkey/tokens';
 import { isMobile } from '@core/mobile/isMobile';
 import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
@@ -79,30 +76,16 @@ export function ChatInput(props: ChatInputComponentProps) {
   const attachments = input.attachments;
   const model = input.model;
   const generating = input.isGenerating;
-  const { showPaywall } = usePaywallState();
-  const hasPaidAccess = useHasPaidAccess();
 
-  // Every model is shown to every user; availability is per-plan. Free users
-  // see the premium models locked (dimmed + lock icon), and clicking one opens
-  // the paywall via `onLocked` rather than sending and being rejected by the
-  // backend. Listing only the free model would mean free users never see the
-  // upsell at all.
-  const modelOptions = createMemo(() => {
-    const allowed = modelsForPlan(hasPaidAccess());
-    return PAID_MODELS.map((id) => ({
-      id,
-      available: allowed.includes(id),
-    }));
-  });
+  const modelOptions = PAID_MODELS.map((id) => ({
+    id,
+    available: true,
+  }));
 
-  // Keep the selected model valid for the current plan: if it isn't a known id
-  // (e.g. a stale persisted value) or isn't available to this user (e.g. a free
-  // user defaulted to Opus), fall back to the plan default so we never send
-  // something unroutable or something the backend rejects.
+  // Keep the selected model valid if a stale persisted id is no longer known.
   createEffect(() => {
-    const options = modelOptions();
-    if (options.some((o) => o.id === model() && o.available)) return;
-    input.setModel(defaultModelForPlan(hasPaidAccess()));
+    if (modelOptions.some((o) => o.id === model())) return;
+    input.setModel(DEFAULT_MODEL);
   });
 
   let containerRef!: HTMLDivElement;
@@ -324,9 +307,8 @@ export function ChatInput(props: ChatInputComponentProps) {
     >
       <ModelSelector
         selectedModel={model()}
-        models={modelOptions()}
+        models={modelOptions}
         onSelect={(m) => input.setModel(m)}
-        onLocked={() => showPaywall(PaywallKey.O1_LIMIT)}
         compact={compactSelector()}
       />
       <SpeedSelector
@@ -446,7 +428,7 @@ export function ChatInput(props: ChatInputComponentProps) {
                 />
                 <ModelSelector
                   selectedModel={model()}
-                  models={modelOptions()}
+                  models={modelOptions}
                   onSelect={() => {}}
                 />
                 <div class="size-7 not-touch:size-[33.75px] shrink-0" />

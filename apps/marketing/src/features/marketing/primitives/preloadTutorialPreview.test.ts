@@ -19,7 +19,7 @@ describe('preloadTutorialPreview', () => {
       }
     );
 
-    preloadTutorialPreview('/pricing');
+    preloadTutorialPreview('/jobs');
     preloadTutorialPreview('/booking-links');
     preloadTutorialPreview('/booking-links');
 

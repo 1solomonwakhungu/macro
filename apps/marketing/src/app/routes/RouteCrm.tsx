@@ -63,12 +63,11 @@ const faqItems = [
     a: 'Share a pipeline with your team, specific people, or a channel. Viewers can read it; editors can update it.',
   },
   {
-    q: 'Where can I check pricing and CRM access?',
+    q: 'How do I enable CRM for my team?',
     a: (
       <>
-        See <a href="/pricing">Macro’s current plans and limits</a>. If you need
-        help enabling CRM for your team,{' '}
-        <a href={DEMO_BOOKING_URL}>talk to us</a>.
+        Macro CRM is included in every workspace. If you need help getting
+        started with your team, <a href={DEMO_BOOKING_URL}>talk to us</a>.
       </>
     ),
   },

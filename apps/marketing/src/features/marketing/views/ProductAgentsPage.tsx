@@ -29,7 +29,7 @@ const agentsFaq = [
   },
   {
     q: 'Can I choose the model?',
-    a: 'Yes. Use the model picker in an agent conversation. Available models and usage limits depend on your plan. A connected agent uses the models its own runtime supports.',
+    a: 'Yes. Use the model picker in an agent conversation to choose any available model. A connected agent uses the models its own runtime supports.',
   },
   {
     q: 'What can an agent access?',
@@ -50,14 +50,8 @@ const agentsFaq = [
     a: 'Hosted agents can continue after you close the app and scheduled routines can run recurring work. Local agents need their computer and runtime to stay online.',
   },
   {
-    q: 'How much agent usage is included?',
-    a: (
-      <>
-        Macro has a free plan with limited AI usage. Paid plans offer more usage
-        and model options. See{' '}
-        <a href="/pricing">current plans and AI limits</a>.
-      </>
-    ),
+    q: 'Can I use built-in and connected agents together?',
+    a: 'Yes. Macro Agents are included in your workspace with access to built-in models and connected coding agents.',
   },
 ];
 

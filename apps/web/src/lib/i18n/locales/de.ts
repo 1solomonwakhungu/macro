@@ -758,8 +758,6 @@ export default {
     tabAppearance: 'Darstellung',
     tabNotifications: 'Benachrichtigungen',
     tabShortcuts: 'Tastenkürzel',
-    tabUsage: 'Nutzung',
-    tabBilling: 'Abrechnung',
     tabDownloads: 'Downloads',
     tabIosApp: 'iOS-App',
     tabAndroidApp: 'Android-App',

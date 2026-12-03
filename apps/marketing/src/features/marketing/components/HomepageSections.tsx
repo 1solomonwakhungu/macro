@@ -36,10 +36,7 @@ import type { TutorialVideoId } from '../core/tutorial-videos';
 import { FeaturePageSection } from './FeaturePage';
 import { HomepageBlog } from './HomepageBlog';
 import { HomepageClosing } from './HomepageClosing';
-import {
-  HomepageFeatureDetails,
-  type ProductPagePath,
-} from './HomepageFeatureDetails';
+import type { ProductPagePath } from './HomepageFeatureDetails';
 import { HomepageTestimonials } from './HomepageTestimonials';
 import { HomepageScreen } from './homepage/HomepageScreen';
 import { ProductCopy } from './ProductMention';
@@ -285,11 +282,10 @@ export function HomepageSections() {
         )}
       </For>
       <FeaturePageSection
-        id="pricing"
+        id="modules"
         aura="home"
-        title="One plan for all your work."
-        description="Start free with every module included and upgrade anytime for higher AI usage and workspace storage."
-        more={<HomepageFeatureDetails title="pricing" path="/pricing" />}
+        title="One workspace for all your work."
+        description="Every module works together out of the box with shared search, mentions, and AI agents."
       >
         <ul class="homepage-modules" aria-label="Included modules">
           <For each={MODULES}>
@@ -305,7 +301,7 @@ export function HomepageSections() {
         </ul>
         <SectionCaption
           sentences={[
-            'Replace Slack, Linear, Notion, HubSpot, and Superhuman with Macro Mail, Macro Chat, Macro Docs, Macro Tasks, and Macro CRM under one subscription.',
+            'Replace Slack, Linear, Notion, HubSpot, and Superhuman with Macro Mail, Macro Chat, Macro Docs, Macro Tasks, and Macro CRM in one workspace.',
           ]}
         />
       </FeaturePageSection>

@@ -716,8 +716,6 @@ export default {
     tabAppearance: '모양',
     tabNotifications: '알림',
     tabShortcuts: '키보드 단축키',
-    tabUsage: '사용량',
-    tabBilling: '결제',
     tabDownloads: '다운로드',
     tabIosApp: 'iOS 앱',
     tabAndroidApp: 'Android 앱',

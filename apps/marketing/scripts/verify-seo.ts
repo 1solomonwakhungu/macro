@@ -274,7 +274,6 @@ for (const route of [
   '/crm',
   '/agents',
   '/github',
-  '/pricing',
   '/partners',
   '/posts',
   '/docs/switch-to-macro',

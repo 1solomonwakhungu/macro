@@ -50,9 +50,6 @@ export default function ReplaceAppsPage() {
         />
         <section class="replacement-calculator" aria-label="Compare app costs">
           <SavingsCalculator apps={replacementApps} />
-          <a class="replacement-pricing-link" href="/pricing">
-            See all Macro plans →
-          </a>
         </section>
       </div>
     </ProductPage>

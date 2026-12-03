@@ -113,12 +113,8 @@ async function scriptAuthService(
     extraMembers?: {
       user_id: string;
       role: 'admin' | 'member';
-      plan?: 'premium' | 'max';
     }[];
-    /** Enterprise teams bill per seat, so every row has its seat plan menu. */
     enterprise?: boolean;
-    /** Seat plans that change at renewal, by user id. */
-    scheduledSeatPlans?: Record<string, 'premium' | 'max'>;
     /** Clone tokens agent_git refuses before it mints one. */
     failedCloneTokens?: number;
     /** Accounts the names list reports deactivated (removed teammates). */
@@ -149,10 +145,7 @@ async function scriptAuthService(
     crmSaves: [] as { user_id: string; enabled: boolean }[],
     failedCrmSaves: options.failedCrmSaves ?? 0,
     roleUpdates: [] as { team_user_id: string; role: string }[],
-    planMoves: [] as { userId: string; plan: string }[],
     removedMembers: [] as string[],
-    /** While set, seat moves wait for it before the server answers. */
-    planGate: undefined as Promise<void> | undefined,
     /** Clone tokens asked for, by agent, and how many to refuse first. */
     cloneTokens: [] as string[],
     failedCloneTokens: options.failedCloneTokens ?? 0,
@@ -412,17 +405,6 @@ async function scriptAuthService(
       }
     }
 
-    const seat = path.match(/\/team\/members\/([^/]+)\/plan$/);
-    if (seat) {
-      const move = {
-        userId: decodeURIComponent(seat[1] ?? ''),
-        plan: request.postDataJSON().plan,
-      };
-      backend.planMoves.push(move);
-      await backend.planGate;
-      return json(200, { user_id: move.userId, plan: move.plan });
-    }
-
     const removal = path.match(/\/team\/remove\/([^/]+)$/);
     if (removal && request.method() === 'DELETE') {
       backend.removedMembers.push(decodeURIComponent(removal[1] ?? ''));
@@ -441,14 +423,6 @@ async function scriptAuthService(
           enterprise: options.enterprise ?? false,
         },
         members: members(),
-        scheduled_seat_plans: Object.fromEntries(
-          Object.entries(options.scheduledSeatPlans ?? {}).map(
-            ([userId, plan]) => [
-              userId,
-              { plan, effectiveAt: '2026-12-01T00:00:00Z' },
-            ]
-          )
-        ),
         crm_member_access: backend.crmAccess,
       });
 
@@ -676,8 +650,7 @@ test('Invite Agent: a name, the character steps, then Confirm, and Add agent lan
   await screenshot(page, testInfo, 'creator-personality');
   await creator.getByRole('button', { name: 'Next' }).click();
 
-  // Confirm: one computer, no sizes, nothing charged; model usage from the
-  // AI allowance.
+  // Confirm: one computer, no sizes, no billing summary.
   await expectStep(page, 'Confirm', 5);
   await expect(creator).toContainText('Answer support email');
   await expect(
@@ -686,7 +659,8 @@ test('Invite Agent: a name, the character steps, then Confirm, and Add agent lan
     )
   ).not.toHaveCount(0);
   await expect(creator).toContainText('4 vCPU · 8 GB · 100 GB');
-  await expect(creator).toContainText('API prices, from your AI allowance');
+  await expect(creator).not.toContainText('Pay as it works');
+  await expect(creator).not.toContainText('API prices, from your AI allowance');
   await expect(creator).not.toContainText('Computer time');
   await expect(creator).not.toContainText('Update card');
   await expect(creator.getByRole('radio')).toHaveCount(0);
@@ -1195,96 +1169,72 @@ async function memberRowLayout(page: Page, id: string) {
   });
 }
 
-for (const seats of [true, false]) {
-  test(`every person row has one shape, its settings behind ⋯, ${seats ? 'with' : 'without'} seat plans`, async ({
-    page,
-  }, testInfo) => {
-    const touch = onTouch(testInfo);
-    const { width: projectWidth, height } = testInfo.project.use.viewport!;
-    // Phones, and on touch a tablet width.
-    const widths = touch ? [projectWidth, 360, 320, 820] : [projectWidth];
-    const rows = [OWNER, ADMIN, MEMBER];
-    await scriptAuthService(page, 2, {
-      enterprise: seats,
-      extraMembers: [{ user_id: ADMIN, role: 'admin' }],
-    });
-    await page.goto('/');
-    await page.locator(`[data-team-member="${MEMBER}"]`).waitFor();
-
-    const plan = seats ? ' · Pro' : '';
-    await expect(summaryOf(page, OWNER)).toHaveText(`Owner${plan}`);
-    await expect(summaryOf(page, ADMIN)).toHaveText(`Admin${plan}`);
-    await expect(summaryOf(page, MEMBER)).toHaveText(`Member${plan}`);
-    const name = seats ? 'members' : 'members-no-seats';
-    await screenshot(page, testInfo, name);
-
-    for (const width of widths) {
-      await page.setViewportSize({ width, height });
-      // Owners, admins and members share one row: none is taller. On the
-      // narrowest phone a name too long for its line wraps instead, as a
-      // Machines row's name does.
-      const heights = await memberRowHeights(page, rows);
-      if (width >= 360) expect(new Set(Object.values(heights)).size).toBe(1);
-      for (const id of rows) {
-        const layout = await memberRowLayout(page, id);
-        expect(layout.moreLast).toBe(true);
-        expect(layout.moreInside).toBe(true);
-        expect(layout.nameFits).toBe(true);
-        if (touch) {
-          expect(layout.moreWidth).toBeGreaterThanOrEqual(44);
-          expect(layout.moreHeight).toBeGreaterThanOrEqual(44);
-        }
-      }
-      if (width !== projectWidth)
-        await screenshot(page, testInfo, `${name}-${width}`);
-    }
-  });
-}
-
-test("a member's ⋯ holds their plan, role, CRM access and Remove", async ({
+test('every person row has one shape, its settings behind ⋯', async ({
   page,
 }, testInfo) => {
-  const backend = await scriptAuthService(page, 2, { enterprise: true });
+  const touch = onTouch(testInfo);
+  const { width: projectWidth, height } = testInfo.project.use.viewport!;
+  // Phones, and on touch a tablet width.
+  const widths = touch ? [projectWidth, 360, 320, 820] : [projectWidth];
+  const rows = [OWNER, ADMIN, MEMBER];
+  await scriptAuthService(page, 2, {
+    extraMembers: [{ user_id: ADMIN, role: 'admin' }],
+  });
+  await page.goto('/');
+  await page.locator(`[data-team-member="${MEMBER}"]`).waitFor();
+
+  await expect(summaryOf(page, OWNER)).toHaveText('Owner');
+  await expect(summaryOf(page, ADMIN)).toHaveText('Admin');
+  await expect(summaryOf(page, MEMBER)).toHaveText('Member');
+  await screenshot(page, testInfo, 'members');
+
+  for (const width of widths) {
+    await page.setViewportSize({ width, height });
+    // Owners, admins and members share one row: none is taller. On the
+    // narrowest phone a name too long for its line wraps instead, as a
+    // Machines row's name does.
+    const heights = await memberRowHeights(page, rows);
+    if (width >= 360) expect(new Set(Object.values(heights)).size).toBe(1);
+    for (const id of rows) {
+      const layout = await memberRowLayout(page, id);
+      expect(layout.moreLast).toBe(true);
+      expect(layout.moreInside).toBe(true);
+      expect(layout.nameFits).toBe(true);
+      if (touch) {
+        expect(layout.moreWidth).toBeGreaterThanOrEqual(44);
+        expect(layout.moreHeight).toBeGreaterThanOrEqual(44);
+      }
+    }
+    if (width !== projectWidth)
+      await screenshot(page, testInfo, `members-${width}`);
+  }
+});
+
+test("a member's ⋯ holds their role, CRM access and Remove", async ({
+  page,
+}, testInfo) => {
+  const backend = await scriptAuthService(page, 2);
   await page.goto('/');
   await page.locator(`[data-team-member="${MEMBER}"]`).waitFor();
 
   const menu = await openRowMenu(page, testInfo, 'sam@example.com');
-  await expect(rowChoice(menu, testInfo, /^Pro/)).toBeChecked();
-  await expect(rowChoice(menu, testInfo, /^Max/)).not.toBeChecked();
   await expect(rowChoice(menu, testInfo, /^Member/)).toBeChecked();
   await expect(rowChoice(menu, testInfo, /^Admin/)).not.toBeChecked();
   await expect(crmAccessIn(menu, testInfo)).toBeChecked();
   await expect(rowAction(menu, testInfo, 'Remove from team')).toBeEnabled();
   await screenshot(page, testInfo, 'member-menu');
 
-  // Choosing a role or a plan makes the change and closes the menu; the row
+  // Choosing a role makes the change and closes the menu; the row
   // then reads the new role, and its menu has it checked.
   await rowChoice(menu, testInfo, /^Admin/).click();
   await expect(menu).toBeHidden();
   await expect
     .poll(() => backend.roleUpdates)
     .toEqual([{ team_user_id: MEMBER, role: 'admin' }]);
-  await expect(summaryOf(page, MEMBER)).toHaveText('Admin · Pro');
+  await expect(summaryOf(page, MEMBER)).toHaveText('Admin');
   const promoted = await openRowMenu(page, testInfo, 'sam@example.com');
   await expect(rowChoice(promoted, testInfo, /^Admin/)).toBeChecked();
   await closeRowMenu(page, promoted);
-
-  // One seat move at a time: while it runs, every plan choice waits.
-  let answerMove = () => {};
-  backend.planGate = new Promise((resolve) => {
-    answerMove = resolve;
-  });
-  const plans = await openRowMenu(page, testInfo, 'sam@example.com');
-  await rowChoice(plans, testInfo, /^Max/).click();
-  await expect(plans).toBeHidden();
-  await expect
-    .poll(() => backend.planMoves)
-    .toEqual([{ userId: MEMBER, plan: 'max' }]);
-  const moving = await openRowMenu(page, testInfo, 'sam@example.com');
-  await expect(rowChoice(moving, testInfo, /^Pro/)).toBeDisabled();
-  await expect(rowChoice(moving, testInfo, /^Max/)).toBeDisabled();
-  await closeRowMenu(page, moving);
-  answerMove();
 
   // Remove asks first; Cancel keeps them.
   const remove = await openRowMenu(page, testInfo, 'sam@example.com');
@@ -1302,15 +1252,13 @@ test("settings the viewer can't change stay in place, disabled, with why", async
   page,
 }, testInfo) => {
   await scriptAuthService(page, 2, {
-    enterprise: true,
     extraMembers: [{ user_id: ADMIN, role: 'admin' }],
   });
   await page.goto('/');
   await page.locator(`[data-team-member="${OWNER}"]`).waitFor();
 
-  // The owner's role and seat in the team are fixed; their plan is not.
+  // The owner's role and membership in the team are fixed.
   const owner = await openRowMenu(page, testInfo, 'maya@example.com');
-  await expect(rowChoice(owner, testInfo, /^Pro/)).toBeEnabled();
   const role = owner.getByRole(onTouch(testInfo) ? 'radio' : 'menuitem', {
     name: /^Owner/,
   });
@@ -1332,7 +1280,6 @@ test('only the owner changes roles, and nobody removes themselves', async ({
   page,
 }, testInfo) => {
   await scriptAuthService(page, 2, {
-    enterprise: true,
     extraMembers: [{ user_id: ADMIN, role: 'admin' }],
   });
   await page.goto(`/?viewer=${encodeURIComponent(ADMIN)}`);
@@ -1354,21 +1301,16 @@ test('only the owner changes roles, and nobody removes themselves', async ({
   await screenshot(page, testInfo, 'admin-own-menu');
 });
 
-test('a Max seat dropping to Pro says so, and Keep Max keeps it', async ({
+test('a member without CRM access shows No CRM access', async ({
   page,
 }, testInfo) => {
   const backend = await scriptAuthService(page, 2, {
-    enterprise: true,
-    // A Max seat that drops to Pro at renewal, with its CRM access off.
-    extraMembers: [{ user_id: KAI, role: 'member', plan: 'max' }],
-    scheduledSeatPlans: { [KAI]: 'premium' },
+    extraMembers: [{ user_id: KAI, role: 'member' }],
   });
   backend.crmAccess[KAI] = false;
   await page.goto('/');
   const summary = summaryOf(page, KAI);
-  await expect(summary).toHaveText(
-    'Member · Max · Pro at renewal · No CRM access'
-  );
+  await expect(summary).toHaveText('Member · No CRM access');
   if (onTouch(testInfo)) {
     // On the narrowest phone the line wraps, like a Machines row's meta line,
     // rather than cutting off what it says.
@@ -1376,22 +1318,17 @@ test('a Max seat dropping to Pro says so, and Keep Max keeps it', async ({
     expect(
       await summary.evaluate((line) => line.scrollWidth <= line.clientWidth)
     ).toBe(true);
-    await screenshot(page, testInfo, 'keep-max-320');
+    await screenshot(page, testInfo, 'no-crm-access-320');
     await page.setViewportSize({ width: 390, height: 844 });
   }
-  const menu = await openRowMenu(page, testInfo, 'kai@example.com');
-  await rowAction(menu, testInfo, 'Keep Max').click();
-  await expect
-    .poll(() => backend.planMoves)
-    .toEqual([{ userId: KAI, plan: 'max' }]);
 });
 
-test("ordinary members see everyone's role and plan, and no ⋯", async ({
+test("ordinary members see everyone's role, and no ⋯", async ({
   page,
 }, testInfo) => {
-  await scriptAuthService(page, 2, { enterprise: true });
+  await scriptAuthService(page, 2);
   await page.goto(`/?viewer=${encodeURIComponent(MEMBER)}`);
-  await expect(summaryOf(page, OWNER)).toHaveText('Owner · Pro');
+  await expect(summaryOf(page, OWNER)).toHaveText('Owner');
   await expect(
     page.getByRole('button', { name: /^Settings for / })
   ).toHaveCount(0);

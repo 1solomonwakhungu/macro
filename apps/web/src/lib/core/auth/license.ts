@@ -1,10 +1,6 @@
-import { useLicenseStatus } from '@core/context/user';
 import { createMemo } from 'solid-js';
 
+/** All features are unlocked without paid-plan gating. */
 export function useHasPaidAccess() {
-  const licenseStatus = useLicenseStatus();
-  return createMemo((): boolean => {
-    const status = licenseStatus();
-    return status === 'trialing' || status === 'active';
-  });
+  return createMemo((): boolean => true);
 }

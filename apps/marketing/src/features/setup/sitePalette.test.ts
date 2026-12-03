@@ -78,10 +78,10 @@ describe('website palette policy', () => {
   });
 
   it('remembers a choice, drops the pin, and applies it at once', () => {
-    history.replaceState(null, '', '/pricing?theme=dark&plan=pro');
+    history.replaceState(null, '', '/email?theme=dark&tab=inbox');
     choosePalette('cream');
     expect(localStorage.getItem(SITE_PALETTE_STORAGE_KEY)).toBe('cream');
-    expect(location.search).toBe('?plan=pro');
+    expect(location.search).toBe('?tab=inbox');
     expect(document.documentElement.dataset.palette).toBe('cream');
     expect(preferredPalette()).toBe('cream');
 

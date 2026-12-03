@@ -142,7 +142,6 @@ export function preloadProductRoute(pathname: string) {
   const routes = new Map([
     ['/wall-of-love', RouteWallOfLove],
     ['/replace-apps', RouteReplaceApps],
-    ['/pricing', RoutePricing],
     ['/tasks', RouteTasks],
     ['/email', RouteEmail],
     ['/documents', RouteDocuments],
@@ -165,11 +164,6 @@ export function preloadProductRoute(pathname: string) {
   return routes.get(pathname.replace(/\/$/, ''))?.preload();
 }
 
-const RoutePricing = lazy(() =>
-  import('../routes/RoutePricing').then((module) => ({
-    default: module.RoutePricing,
-  }))
-);
 const RouteDownload = lazy(async () => {
   const module = await import('../routes/RouteDownload');
   return { default: module.RouteDownload };
@@ -367,7 +361,7 @@ export const App: Component<{
       <Route path="/routines" component={RouteWorkspaceFeature} />
       <Route path="/skills" component={RouteWorkspaceFeature} />
 
-      <Route path="/pricing" component={RoutePricing} />
+      <Route path="/pricing" component={() => <Navigate href="/" />} />
       <Route path="/download" component={RouteDownload} />
       {/* Paid-social landing page: noindex and kept out of the nav. */}
       <Route path="/tour" component={RouteTour} />

@@ -208,46 +208,24 @@ Macro applies the temporary pause per entity and keeps the entity visible.
 
 ### Team membership
 
-Team membership has no size cap, including free teams. Invitations and domain
-auto-join must keep working beyond five members and the former stage-plan limits.
-Free-team joins do not create a paid subscription, bill a seat, or grant premium
-roles. Teams with an existing paid subscription retain their per-seat billing;
-enterprise teams retain their billing bypass.
-A team created or invited from while its owner is on a Pro trial bills through
-that trial, so members who join get Pro, like on an active subscription.
-A team is entirely free or entirely paid, and only its owner buys: nobody else
-on a team buys a plan for themself. Joining any team ends the joiner's
-personal paid plan at once, refunding the unused time to their card (a plan
-still in its free trial just ends); a paid team then pays for their seat at
-the plan new members get, and on a free team they become free. Before any
-join (an emailed invite's **Accept Invitation**, an invite link's **Join
-Team**, **Join** under **Team → Invitations**, or onboarding's team step), a
-person with a personal paid plan sees **Joining ends your <plan> plan**:
-"When you join <team>, your personal <plan> plan ends right away and the
-unused time is refunded to your card. If you're still in your free trial, the
-trial just ends. If <team> pays for its members, it pays for your seat; if
-it's on the free plan, you move to the free plan too." **Join team** joins,
-**Cancel** keeps the plan. Whether the team pays isn't known before joining,
-so the copy covers both (`features/team-invitations/confirm-join-team.ts`).
+Team membership has no size cap. Invitations and domain auto-join work for any
+team size without upgrade prompts or plan confirmation modals.
 
-On a local stack started with `--no-doppler`, verify free-team creation from a
-fresh passwordless signup. It must work without Stripe credentials.
+On a local stack started with `--no-doppler`, verify team creation from a
+fresh passwordless signup.
 
 The invite dialog (**Invite Human** on **Team → Members**, or **Invite your team**)
 starts with the team's **Invite link**: **Create link** makes one and copies it,
 **Copy link** copies it after that. Anyone signed in who opens
 `/app/team-invite?link=<token>` sees **Join <team>** and joins as a member with
-the same billing and channel effects as an emailed invite; users already on
+the same channel effects as an emailed invite; users already on
 another team are told to leave it first. Team admins and owners also get a
 settings (gear) menu beside **Copy link** with **Reset link** (the old link
 stops working and a new one is copied) and **Turn off**, each behind a
 confirmation. Anyone who may invite can copy the
 link or create the first one. Below it, **Invite by email** sends invitations
 as before. Existing agent accounts are still invited with
-`team.invite(email, { agent: true })` (see [agent accounts](login.md#agent-accounts)). Each email says what joining gives: **Pro is included** when joining
-grants a Pro seat (an enterprise team, or one with a subscription), otherwise
-**Free to join**. Examples: [desktop](media/team-invite-email/desktop.png) and
-[mobile](media/team-invite-email/mobile.png).
+`team.invite(email, { agent: true })` (see [agent accounts](login.md#agent-accounts)).
 After a person invite sends, the dialog's second step, **Let them know it's
 coming**, lists the addresses and offers **Copy invite link** (creating the
 first link when there is none) and **Done**. **Team → Members** also shows **Copy invite link** beside **Invite**,
@@ -444,23 +422,6 @@ domain. Both should appear in the team's member list and configured auto-join
 channels without an upgrade prompt. Repeat with auto-join disabled to verify a
 same-domain signup is not added automatically.
 
-### Team subscription breakdown
-
-On the existing **Billing** page, billing admins with an active provider
-subscription see **Subscription breakdown** below their plan. It shows actual
-paid **Human seats** and any other provider subscription items. Computers are
-free and have no rows; a Stripe item left from a computer bought before they
-were free shows as an ordinary subscription item until an operator removes it.
-
-**Total per month/year** uses the current subscription interval and currency.
-Amounts use that currency's minor-unit precision, including zero-decimal currencies.
-**Next invoice** uses the provider's upcoming amount due and invoice date;
-proration or credits can make it differ from the subscription total. There
-are no estimated taxes or invented add-ons. Without an active subscription,
-or without billing access, the existing plan UI remains; no invoice or
-currency amount is fabricated. On a phone the rows wrap within the existing
-Settings card, and the page scrolls vertically.
-
 ### Navigation
 
 On phones, **More views → Settings** opens an inset glass sheet over the current
@@ -542,11 +503,7 @@ download is checked again, or downloaded again if it is gone, the action reads
 **Downloading…** and is disabled (the popover can still be dismissed); then the
 popover opens again with **Try again**, which restarts to install it.
 
-Below Profile, **Account** shows a card naming the current plan (**Free plan**,
-**Pro plan**, or **Max plan**; **Loading plan…** until the billing summary
-arrives). Clicking it opens **Billing** settings.
-
-Below the plan card, a **Log out** card signs out. Under it, outside any card,
+Below Profile, a **Log out** card signs out. Under it, outside any card,
 **Delete account** opens a two-step dialog: an irreversibility warning with
 optional feedback (and a **Log out instead** link), then a final step whose
 **Hold to delete my account** button deletes only after it is held for 5
@@ -556,7 +513,7 @@ Left nav (feature and platform gates still apply):
 
 - **Team · <team name>** (just **Team** without a team): General (name, slug,
   GitHub autolink, default link sharing, Delete Team), Members (member list,
-  roles and seat plans, **Invite**, pending invites, auto-join and
+  roles, **Invite**, pending invites, auto-join and
   members-can-invite). Without a team only General shows, with pending
   invitations or **Create Team**. Search finds these by `invite`, `members`,
   `teammates`, and similar terms; results name their group, e.g.
@@ -564,7 +521,7 @@ Left nav (feature and platform gates still apply):
   Integrations; `/app/settings/team-connections` opens Integrations.
 - **Blocks**: Email, Calendar, Agents, CRM. On touch devices, where the Agents
   sidebar can be collapsed, **Routines** (`/app/settings/routines`) follows Agents.
-- **Personal**: Account, Appearance, Notifications, Keyboard shortcuts, Usage, Billing, Downloads, then the native app page (**iOS App**, **Android App** or **Desktop App**) inside the native apps.
+- **Personal**: Account, Appearance, Notifications, Keyboard shortcuts, Downloads, then the native app page (**iOS App**, **Android App** or **Desktop App**) inside the native apps.
 - **Workspace**: Tags, Integrations (email, accounts, team Slack export, AI apps and agent tools).
 - **Developer**: Machines, MCP server, API Keys, Account Managers, Bots.
 
@@ -700,208 +657,13 @@ language has loaded, PostHog stores it on the person as `interface_language`
 `interface_language`.
 
 Existing settings URLs remain valid; `connections` still opens Integrations,
-`agent-connections` aliases Integrations, and `harness` aliases Machines (tab id `Harness`, slug `runtimes`).
-
-`Usage` appears directly above Billing, including for Free accounts. The
-usage-limit dialog's
-**Monthly limit** meter displays a percentage using the backend's current-period
-usage and allowance. The info button explains AI agent chat and AI document
-editing. **Usage Credits** shows the dollar balance and `Add more`, which opens
-**Need more usage?** with `$25` / `$50` / `$100` / `Other`. **Buy $25 in
-credits** charges the card on file right away (no Stripe Checkout redirect),
-shows an `Added $25 in credits.` toast, and reports a declined card inline;
-unsupported custom amounts are disabled. Without a card on file, or with a card
-that needs 3-D Secure, the payer is sent to Stripe Checkout for the same pack
-instead, and a team member is asked to have the owner add or update the card. Free accounts see `View plans` instead
-of purchase or reload controls. Paid team members who are not the payer see the
-shared balance with `Add more`, described as “Shared team balance. You can add
-$X more this month, within your team's $Y limit.” Their purchases charge the
-team owner's card and are capped by the team's monthly credit limit: the owner's
-Auto-Reload monthly limit, or the plan default ($200 Pro, $1,000 Max) when the
-owner set none. Packs over what is left are refused, and `Add more` is disabled
-once no pack fits. Members never see the automatic reload row.
-Team owners who pay for their team's seats manage the shared credit balance and
-automatic reload here in Usage, including purchases, balance thresholds, the
-monthly reload cap, and payment methods. Team payers see **Team Usage
-Credits**, “Credits are shared by your entire team.” and **Shared team balance**.
-The purchase and auto-reload dialogs also identify the team-wide credit balance.
-Team settings manages seats. Included
-usage remains per seat: the owner's Monthly limit meter describes their own
-usage, not the sum of the team's allowances. Team payers with a finite
-allowance see “This is your personal monthly usage limit.” beneath the meter.
-Unlimited enterprise plans show `Unlimited` and do not offer credit purchases
-or automatic reload. The development paid-plan preview can still display
-those controls, with purchases disabled.
-
-The **Automatic reload** switch opens **Auto-Reload** without toggling directly.
-It contains Minimum balance (default `$5`), Target balance (default `$25`),
-optional Maximum monthly spend (prefilled `$200` on Pro and `$1,000` on Max while
-Auto-Reload is off; blank means no limit), a payment-method management link,
-and the automatic-charge warning. The dialog saves for paid payers:
-`Turn on auto-reload` enables automatic credit purchases with those thresholds,
-`Save` updates them while on, and `Turn off` disables automatic reload. The monthly
-limit caps reload purchases per UTC calendar month. The **Automatic reload**
-switch reflects the saved state and is the billing opt-in indicator. Paid team
-members who are not the payer see
-`Only the account that pays for this plan can change automatic reload.` and
-cannot save. After a failed automatic reload the Usage row shows
-`Paused — payment failed` while preserving the enabled setting. The dialog shows `Your last
-automatic reload could not be charged. Update your payment method, then save to
-try again.`; saving retries. Extra usage is funded entirely by prepaid credits.
-If the reload budget runs out or payment fails, uncovered usage cannot trigger a
-direct usage charge; with quota enforcement enabled, exhausted credits and
-allowance block further AI requests. Historical direct-charge invoices are still
-recognized by webhooks, but settlement never creates or retries them. Local
-**Developer tools** offer
-`Preview Free plan` and `Preview paid plan` to display either Usage page with
-sample usage, regardless of the signed-in account's tier.
-`Open Free usage-limit dialog` and `Open paid usage-limit dialog` open the
-corresponding exhausted-usage prompt directly. The previews also work before
-the usage summary loads or when it fails. The paid-plan preview allows
-testing Auto-Reload settings. Purchases and payment management are disabled during any
-preview; `Reset preview` restores server data and closes the usage-limit dialog.
-`Preview production before Oct 8` shows the October 8 announcement and disables
-Usage controls, including usage-limit dialogs. Dev tools remain interactive:
-Free and paid previews can be combined with this state, and `Reset preview`
-restores the normal dev view.
-
-Local **Developer tools → Open Billing Lab** opens `/billing-lab.html`, a
-standalone simulator with no login or billing API calls. Its 26 presets include
-Max with a pending Pro downgrade, exhausted allowances, credits, payment
-failures, team roles, loading, and errors. Select **Max → Pro at renewal**
-to start with a scheduled downgrade, and choose **Advance to
-renewal**: Max stays active until renewal, then Pro becomes active and included
-usage resets. Billing displays the scheduled downgrade and effective date;
-**Keep Max plan** cancels it and preserves the active plan and usage. The
-timeline also offers **Cancel scheduled change**. Purchases open a simulated checkout with explicit completion;
-**Fail the next billing request** enables error and retry checks. Scenario links
-restore the preset, not edits. **Monthly reload limit reached** opens Usage with
-a notice banner: **Monthly auto-reload $50 limit reached**, with **resets Nov 1**
-on the right. **Adjust limit** opens Auto-Reload; **Add credits** opens credit purchase.
-Manual credits do not count toward the monthly reload cap, which resets at the
-UTC month boundary. Live Usage shows this same banner from the API's monthly
-reload commitments and reset date, including when remaining cap room is below
-the minimum reload charge. Paid/pending reloads and failed invoices that can
-still collect count toward the cap. Older backends without these facts show no notice.
-The **Teams** scenario group opens Usage directly. **Mixed-plan team owner**
-previews shared credits and enabled reload for one Max and three Pro seats;
-**Team credits exhausted**, **Team reload paused**, and **Team monthly reload
-limit** exercise the owner's purchase, payment-recovery, and cap controls through
-the same Usage dialogs. Credit purchases add to the shared balance, while the
-included-usage meter remains scoped to the viewer's own seat. **Team-paid Max
-member** previews the notice-only member view, and **Free team member** the
-free team's note. A team owner's scenarios add a **Team settings** preview:
-the real Members rows and ⋯ menus over the lab's roster. **Team owner changing
-seats** opens on it: raising a seat asks to confirm, then applies at once with
-the prorated charge in the event history, lowering one shows **<plan> at
-renewal** until **Advance to renewal**, and **Remove from team** credits the
-unused time; Billing's seat description follows the roster. **Team on a Pro
-trial** (four Pro seats) shows the trial-ending warning from a raised seat in
-Team settings and from Business or Max in Billing; **Pro trial, upgrading**
-shows the solo one. **Joining a team with Pro** opens the invite
-page; **Join Team** shows the join warning. The simulator does not meter
-other members' activity or perform automatic charges.
-See [Billing Lab setup and boundaries](../../apps/web/src/features/billing-lab/README.md).
-
-`Billing` shows the current plan and `Manage`. Free users see separate Pro
-(`Get Pro`) and Max (`Get Max`) cards, side by side when the panel is wide enough
-and stacked on narrow panels. The Pro card shows `Free for one month!` only after
-`GET /user/stripe/trial_eligibility` confirms eligibility. Eligible customers get
-the server-validated 30-day first-subscription trial; returning customers see
-paid terms and `Get Pro` opens ordinary paid checkout. Eligibility loading
-disables Pro checkout without showing a trial offer; a failed lookup adds
-`Try again`. Checkout revalidates eligibility, and a stale trial offer reports
-the server rejection rather than silently switching to an immediate charge.
-Returning to the tab or reconnecting refreshes the offer. Accounts with an
-existing recoverable subscription see `Manage` and payment-management guidance
-instead of new checkout cards, even when their access is Free. A failed background
-eligibility refresh preserves known subscription management but hides trial
-claims. Management remains available if team lookup fails; plan changes wait for
-team data. Checkout rejection clears the offer until eligibility refreshes. Retries reuse the
-same open offer; changing plans invalidates the old link first. Competing tabs
-can show a retryable checkout conflict without creating two payable sessions.
-Reference captures from the isolated billing fixture: [returning customer](media/billing/returning-customer.png)
-and [subscription recovery](media/billing/subscription-recovery.png). These show
-phone-width layouts; payment-provider interactions are covered separately.
-
-`Get Business` and `Get Max` keep standard paid terms and never offer a trial. A
-Pro trial (`trialEnd` in `GET /user/stripe/subscription_status`) that upgrades
-to Business or Max ends at once and is charged today; the card says `Ends your
-free trial: charged today at full price.` (a team owner's: `Ends the team's free
-trial: every seat is charged today at full price.`), and choosing it first asks
-to confirm in **Upgrading ends your free trial** (a team owner's: **This ends
-the team's free trial**). A paid upgrade stays prorated for the rest of the
-period and asks nothing. Before a first purchase, Business ($80/mo) and Max ($200/mo)
-cards display the annual rate with the monthly rate noted (`$90 monthly` /
-`$220 monthly`), and clicking `Get Business` or `Get Max` opens a compact
-billing-cycle dialog (centered modal on desktop, bottom drawer on mobile) to
-choose Annual (default) or Monthly before Stripe Checkout; Pro is $40 monthly
-and skips the dialog. After purchase, cards price at the subscription's own
-interval, and an annual subscription offers no Pro card. Each paid card names
-its service (`Self-serve` for Pro, `White-glove onboarding` for Business and
-Max). Prices read `/ month` for solo users and `per seat / month` for team
-accounts, with `, billed annually` on annual prices. A free team's owner
-reads `Upgrades your whole team: one seat for each member.` under each card:
-checkout buys a seat per member (agent teammates excluded), and once it
-completes every member is on that plan. Each card puts its button
-beside the price when wide enough and below the price when narrow. Free lists 2
-connected email accounts; Pro and Max list unlimited connected email accounts.
-Each card lists its active routine limit: 10 on Free, 1,000 on Pro, 3,000 on
-Business, and 10,000 on Max. Pro users see Business and Max cards
-(`Upgrade to Business`, `Upgrade to Max`), Business users a Max card, and Max
-users keep their current plan; a card for a cheaper plan reads `Switch to …`. Cards appear only for users who can
-manage their subscription. Only a team's owner sees plan options: a member
-who isn't the owner sees none, even one still paying for a plan of their own
-(they keep `Manage`), and the server refuses their checkout (409). A free
-team's member reads `Your team is on the free plan. Only the team owner can
-upgrade, and the upgrade covers every member.` On a team, a plan change moves
-only the viewer's own seat. Business lists "3x more AI usage than Pro" and its security, billing
-and onboarding benefits; Max lists "10x more AI usage than Pro". Usage controls live in Usage.
-The upgrade modal and Billing use the same plan cards and benefits, including
-the same flag-gated AI usage label and responsive card layout. The modal offers
-Pro, Business and Max to Free accounts, Business and Max to Pro accounts, Max
-to Business accounts, and no upgrade cards to Max accounts. Cards in the modal show benefits without purchase buttons. The footer’s
-`Manage plan` closes the modal and opens Billing settings, where checkout and
-plan changes take place. Team-paid members see a message
-to contact their team owner. Plan options wait for the billing summary and team
-lookup; failed lookups show `Try again` rather than guessed upgrade options.
-
-On a local HMR dev server, `Preview billing & paywall` opens an opt-in preview in
-Billing. Choose Solo, a team-paid member, a self-paying member, or a team owner,
-and Free, Pro, Business, or Max. `Permissions, loading, and feature states` exposes the
-billing summary status, billing permission, active/trialing license, Pro trial
-eligibility, AI usage flag, and pending plan actions. The preview uses the real Billing UI with local
-fixtures; checkout, plan changes, Manage, and Team settings only show preview
-status messages. `Preview paywall` opens the same modal for the selected state,
-without developer controls inside it. Dismissing the modal returns to Billing
-with the selection preserved. `Manage plan` returns to the selected Billing preview.
-`Reset preview` restores Solo/Free; `Exit preview` restores
-the signed-in account. State is not persisted and resets on leaving Billing.
-These controls are excluded from deployed builds, including dev.macro.com.
-
-Billing shows the current billing period end and any scheduled downgrade date.
-The current plan stays active until renewal; **Keep <plan> plan** cancels a
-pending downgrade without resetting usage. Failed renewal-detail reads offer **Try again**.
-Team members who cannot manage billing see the notice without its action.
+`agent-connections` aliases Integrations, `harness` aliases Machines (tab id `Harness`, slug `runtimes`),
+and legacy `billing`, `usage`, and `subscription` slugs fall back to Account.
 
 `Team → Members` (`/app/settings/team-members`; every row, owner, admin,
-member or agent, is the picture, name, email, one summary line (role, then the
-seat's plan on a paid team) and a ⋯ holding what the viewer can change: a menu
-on desktop and a sheet on touch, like Machines. Admins/owners move a seat
-between Pro, Business and Max under the ⋯'s **Plan**, each described by its AI
-usage; upgrades are immediate and prorated, except the first Business or Max
-seat on a trialing team, which ends the trial and bills a new cycle today.
-Choosing a higher plan first asks to confirm (**Move <name> to <plan>?**: the
-team's card pays the prorated difference now, the seat's price from the next
-renewal, and that moving it back down later waits for renewal unrefunded; on a
-trialing team **This ends the team's free trial** instead); Cancel changes
-nothing. Plan choices wait for the subscription status, which supplies the
-renewal date and the trial.
-Downgrades start at renewal, and the row's summary says **<plan> at renewal**
-until then. An annual team has no Pro seats: members joining it start on Business.
-**Keep <plan>** appears in the ⋯ only for a confirmed pending downgrade and cancels it;
-failed scheduled-plan reads offer **Try again**, while teams without applicable
-scheduled plans show no retry notice). CRM (for owners and admins while
+member or agent, is the picture, name, email, one summary line (role) and a ⋯
+holding what the viewer can change: a menu on desktop and a sheet on touch, like
+Machines). CRM (for owners and admins while
 `enable-crm-member-access-changes` is on, **Who can use CRM** first: each person's
 CRM access switch, the same setting as their ⋯ in Members; individual email contribution, gated selective sharing rules with JSON,
 count preview and history subpages, and team/personal domain exclusions;
@@ -1117,8 +879,7 @@ session were not exercised by that UI check.
 
 ### Macro computers
 
-Macro computers are hosted machines a team gets for its agents, free for
-teams on a paid plan. They never sleep. They sit in `Machines`, behind the
+Macro computers are hosted machines a team gets for its agents. They never sleep. They sit in `Machines`, behind the
 `enable-macro-computers` flag for purchases and Claude account controls, and
 need a team: without one the page shows nothing about them. The web asks the
 backend (`GET /team/computers/rollout`), which evaluates the PostHog flag and,
@@ -1182,39 +943,27 @@ To buy one as a team admin:
 1. Open `/app/settings/runtimes` (mobile: Settings sheet → Machines). The top
    of the page, above every other section, is the **Get a Macro computer**
    panel: "A hosted computer where your team's agents run.", three facts
-   (**Always on, never sleeps**, **Runs on your Claude plan or Macro
-   credits**, **Included with your plan**), and a large primary **Get a computer** (full
+   (**Always on, never sleeps**, **Runs on your AI provider**, **Stays until you release it**), and a large primary **Get a computer** (full
    width on phones). It stays the same once the team has computers; a compact
    one-row variant (`variant="compact"`: "Hosted, always on" with a small
    **Get a computer**) exists for comparison. In **Settings →
    Agents**, a team without a computer also sees **Run coding agents on a Macro
    computer** in the agents list, and **Where it runs** ends with **New Macro
-   computer**. Computers are for paying teams: on a trialing subscription the
-   panel instead reads "Computers can be added once your trial ends and your
-   team is on a paid plan." and on a team with no paid plan (the offer
-   answers 422) "Computers need a paid Macro plan. Your team does not have one yet.",
-   each with **Go to Billing**, and the Agents entries are hidden. The API
-   answers 403 with `code: "team_on_trial"` to the offer and purchase.
-   purchase. Showing the panel loads the offer (`GET /team/computers/offer`,
-   the one computer Macro sells), so the dialog opens with it already there.
+   computer**. Showing the panel loads the offer (`GET /team/computers/offer`), so the dialog opens with it already there.
 2. **Get a computer** opens the Buy dialog (a sheet on phones), titled **Get a
    Macro computer**: one line with the computer's specs from the offer
    (`4 vCPU · 8 GB · 100 GB`), with no size to pick. A sold-out computer leaves the step showing only "No
    computers are available right now." and "Macro's hosts have no room for a
    new computer. Try again later.", with **Close** and no Name, heads-up or Buy. Otherwise: **Name**, prefilled "<first name>'s Agent Box"
-   (**Agent Box** without a first name); "Included with your team plan. It stays
-   until you release it."; and under **Buy** the
+   (**Agent Box** without a first name); "Stays available until you release it."; and under **Buy** the
    heads-up "It's ready in a couple of seconds, on the list with the team's
    other computers." While the offer loads, one shimmering line stands in for
    it and **Buy** is disabled. Every computer request gives up after 15
    seconds; the offer request retries once on a 5xx or a dropped connection
    and never on a 4xx or a timeout. When the offer cannot load the step says
-   why, in place of the computer: no paid plan (422) or a trial (403
-   `team_on_trial`) with **Go to Billing**; an account outside the rollout (any
-   other 403, "Computers aren't available for this account yet.") with only
+   why, in place of the computer: an account outside the rollout (403, "Computers aren't available for this account yet.") with only
    **Close**; computers unavailable (503, "Computers aren't available right
-   now. Try again later."), the plan check failing (502, "Couldn't check your
-   team's plan. Try again in a moment."), a timeout
+   now. Try again later."), a failed check (502), a timeout
    ("Loading the computer took too long. Try again.") or a dropped
    connection ("Couldn't reach Macro. Check your connection and try again."),
    each with **Retry**.
@@ -1223,15 +972,13 @@ To buy one as a team admin:
    computer…**), reading
    `GET /team/computers` every 500 ms until the computer is ready (at most
    five seconds), then, in the same dialog and with no step bar, sets up the
-   computer's agent on Macro credits under its default name and ends on its
+   computer's agent under its default name and ends on its
    Ready (**Chat with <agent>**, below). No toast. Each opening of the dialog
-   makes one `purchaseKey`, sent again on every retry, so a retried Buy never
-   charges twice. Every refusal means nothing was set up and stays in the
+   makes one `purchaseKey`, sent again on every retry. Every refusal means nothing was set up and stays in the
    dialog: no room for the computer (409 `no_room`): "No room for a computer
    right now. Try again later.", the line reading **Sold out** and **Buy**
    disabled until the offer, read again after the refusal, answers (or the name is edited);
-   a key used for another purchase (409), a trial (403 `team_on_trial`), no
-   paid plan (422), the plan check failing (502), a timeout, or computers
+   a duplicate request key (409), a failed check (502), a timeout, or computers
    unavailable (503). Agents are added through
    **Add an agent teammate**, so Buy asks nothing about the agent; its own
    Claude account is brought later from the row's menu (**Sign in with

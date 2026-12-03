@@ -211,18 +211,6 @@ const SETTINGS: Setting[] = [
     keywords: 'unmute silence notifications',
   },
   {
-    tab: 'Billing',
-    title: 'Plan and payment',
-    target: 'Subscription',
-    keywords: 'subscription invoice billing credit card cancel manage upgrade',
-  },
-  {
-    tab: 'Billing',
-    title: 'AI usage',
-    target: 'AI usage',
-    keywords: 'limits quota tokens credits consumption',
-  },
-  {
     tab: 'Team',
     title: 'Team name and URL',
     target: 'General',

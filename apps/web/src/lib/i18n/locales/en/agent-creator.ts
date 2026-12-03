@@ -10,7 +10,6 @@ export default {
   stepPersonality: 'Personality',
   stepConfirm: 'Confirm',
   stepOf: 'Step {{step}} of {{count}}',
-  payAsItWorks: 'Pay as it works',
   name: 'Name',
   nameHint: 'You can rename it any time.',
   namePlaceholder: 'Macronaught',
@@ -57,9 +56,6 @@ export default {
   computerSpecs: '{{vcpus}} vCPU · {{memory}} GB · {{disk}} GB',
   computerOnlyIt: 'Only {{name}} uses it; you can watch or take over.',
   computerFailed: "Couldn't load the computer.",
-  modelUsage: 'Model usage',
-  modelUsagePrice: 'API prices, from your AI allowance',
-  payAsItWorksDetail: 'Nothing is charged when you add it.',
   worksOnItsOwn:
     'It works on its own; it asks you only when a person must act (a CAPTCHA, a missing login).',
   back: 'Back',
@@ -71,7 +67,7 @@ export default {
     "There's no room for a new computer right now. Try again in a few minutes.",
   addedNotOpened:
     "{{name}} was added, but its DM didn't open. Use Add agent to open it.",
-  noComputer: 'No computer is on sale right now. Try again later.',
+  noComputer: 'No computer is available right now. Try again later.',
   teamFailed: "Couldn't load your team.",
   notAllowed: 'Only team owners and admins can invite agents.',
 };

@@ -17,8 +17,8 @@ export type ConfirmComputer =
   | { kind: 'none' };
 
 /**
- * The Confirm step: who is being added, its one computer, and what it
- * costs as it works. `notice` is what Add last answered.
+ * The Confirm step: who is being added and its one computer. `notice` is what
+ * Add last answered.
  */
 export function ConfirmStep(props: {
   name: string;
@@ -99,20 +99,6 @@ export function ConfirmStep(props: {
           </Match>
         </Switch>
       </section>
-
-      <Card variant="raised">
-        <Card.Body class="flex flex-col gap-2 text-sm">
-          <div class="flex items-baseline justify-between gap-3">
-            <span class="text-ink">{t('agentCreator.modelUsage')}</span>
-            <span class="text-right text-ink">
-              {t('agentCreator.modelUsagePrice')}
-            </span>
-          </div>
-          <p class="text-xs text-ink-muted">
-            {t('agentCreator.payAsItWorksDetail')}
-          </p>
-        </Card.Body>
-      </Card>
 
       <Show when={props.notice}>{props.notice}</Show>
 

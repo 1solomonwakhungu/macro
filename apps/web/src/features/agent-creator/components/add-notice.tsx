@@ -9,7 +9,6 @@ function refusalText(reason: AddRefusal): string {
   return match(reason)
     .with('invalid', () => t('teamAgents.invalid'))
     .with('not_enabled', () => t('teamAgents.notEnabled'))
-    .with('on_trial', () => t('computers.trialBlocked'))
     .with('unavailable', () => t('teamAgents.computerUnavailable'))
     .with('in_progress', () => t('teamAgents.inviteInProgress'))
     .with('repository', () => t('teamAgents.repositoryFailed'))

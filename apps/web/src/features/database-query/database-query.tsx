@@ -1,5 +1,4 @@
-import { useHasPaidAccess } from '@core/auth';
-import { databaseModelForPlan } from '@core/component/AI/constant';
+import { DATABASE_MODEL } from '@core/component/AI/constant';
 import { isFeatureEnabled, showDatabaseSql } from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { refreshInBackground } from '@queries/database-sql/create-database-sql-query';
@@ -38,10 +37,7 @@ export function ChooseQuestionSource(props: {
   saving?: boolean;
 }) {
   const databases = useDatabasesQuery();
-  const hasPaidAccess = useHasPaidAccess();
-  const capabilities = createQueryCapabilities(() =>
-    databaseModelForPlan(hasPaidAccess())
-  );
+  const capabilities = createQueryCapabilities(() => DATABASE_MODEL);
   const [databaseId, setDatabaseId] = createSignal(props.initial.databaseId);
   const availableDatabases = () =>
     !databases.isPending ? (databases.data ?? []) : [];

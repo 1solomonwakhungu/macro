@@ -69,7 +69,7 @@ describe('setupStages', () => {
     expect(converting[1].state).toBe('upcoming');
   });
 
-  it('keeps the sign-in in the list for an agent on Macro credits, marked skipped', () => {
+  it('keeps the sign-in in the list for an agent on built-in AI, marked skipped', () => {
     const stages = setupStages(computer, {
       signIn: 'skipped',
       connected: false,
@@ -84,7 +84,7 @@ describe('setupStages', () => {
     expect(stages[3]).toMatchObject({
       state: 'skipped',
       label: 'Sign in to Claude · skipped',
-      detail: 'Not needed: the agent runs on Macro credits.',
+      detail: 'Not needed: the agent runs on built-in AI.',
     });
   });
 

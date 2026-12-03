@@ -44,8 +44,8 @@ describe('onboarding step storage', () => {
       if (this === realLocalStorage) throw new DOMException('Full');
       setItem.call(this, key, value);
     });
-    saveStep(VIEWER, 'plan');
-    expect(sessionStorage.getItem('onboarding-flow-step')).toContain('plan');
-    expect(readSavedStep(VIEWER)).toBe('plan');
+    saveStep(VIEWER, 'tools');
+    expect(sessionStorage.getItem('onboarding-flow-step')).toContain('tools');
+    expect(readSavedStep(VIEWER)).toBe('tools');
   });
 });

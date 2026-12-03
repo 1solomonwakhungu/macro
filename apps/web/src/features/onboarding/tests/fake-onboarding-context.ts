@@ -1,13 +1,10 @@
-import type { PaidPlanTier } from '@app/features/paywall/plans';
 import { createEmptyDraft } from '@app/features/routines/core/routine-draft';
 import type { RoutineTemplate } from '@app/features/routines/core/routine-templates';
 import { TEST_CATALOG } from '@app/features/routines/tests/catalog';
-import type { AiPlanCatalog } from '@service-auth/ai-billing-types';
 import type { RoutineSuggestions } from '@service-scheduled-action/generated/schemas';
 import { createSignal } from 'solid-js';
 import { createStore, produce, unwrap } from 'solid-js/store';
 import type {
-  InviteOffer,
   Loadable,
   OnboardingContext,
   OnboardingRecord,
@@ -34,7 +31,6 @@ export type FakeOnboardingWorld = {
     id: string;
     email: string;
     tutorialComplete: boolean;
-    licensed: boolean;
   } | null;
   emailAccounts: EmailAccount[];
   /** Addresses the next inbox connects link, in order. */
@@ -51,14 +47,6 @@ export type FakeOnboardingWorld = {
   /** Reading the connector list fails. */
   connectorsFail: boolean;
   githubStars: number | undefined;
-  inviteOffer: InviteOffer | null;
-  trialEligible: boolean;
-  existingSubscription: boolean;
-  planCatalog: AiPlanCatalog;
-  /** License refreshes left before the Stripe webhook lands; undefined when none is pending. */
-  webhookPollsRemaining: number | undefined;
-  /** How many refreshes a checkout's webhook takes to land. */
-  webhookDelayPolls: number;
   accent: string | undefined;
   /** Suggestions are on, so the flow ends with the routines step. */
   routineSuggestionsEnabled: boolean;
@@ -83,9 +71,6 @@ export type FakeOnboardingWorld = {
       | 'teamInviteLink'
       | 'referralInvites'
       | 'referralLink'
-      | 'planCatalog'
-      | 'trialEligibility'
-      | 'checkout'
       | 'completion',
       string
     >
@@ -104,7 +89,6 @@ export function defaultFakeWorld(): FakeOnboardingWorld {
       id: FAKE_VIEWER_ID,
       email: 'ada@acme.com',
       tutorialComplete: false,
-      licensed: false,
     },
     emailAccounts: [],
     inboxesToConnect: ['ada@acme.com', 'ada.personal@gmail.com'],
@@ -123,44 +107,6 @@ export function defaultFakeWorld(): FakeOnboardingWorld {
     connectors: [],
     connectorsFail: false,
     githubStars: 12_345,
-    inviteOffer: null,
-    trialEligible: true,
-    existingSubscription: false,
-    planCatalog: {
-      plans: [
-        {
-          tier: 'free',
-          monthly_price_cents: 0,
-          included_ai_cents_per_seat: 100,
-          purchasable: false,
-        },
-        {
-          tier: 'premium',
-          monthly_price_cents: 4000,
-          included_ai_cents_per_seat: 2000,
-          purchasable: true,
-        },
-        {
-          tier: 'business',
-          monthly_price_cents: 9000,
-          annual_price_per_month_cents: 8000,
-          included_ai_cents_per_seat: 6000,
-          purchasable: true,
-        },
-        {
-          tier: 'max',
-          monthly_price_cents: 22000,
-          annual_price_per_month_cents: 20000,
-          included_ai_cents_per_seat: 10000,
-          purchasable: true,
-        },
-      ],
-      credit_packs_cents: [],
-      overage_limit_min_cents: 0,
-      overage_limit_max_cents: 0,
-    },
-    webhookPollsRemaining: undefined,
-    webhookDelayPolls: 1,
     accent: undefined,
     routineSuggestionsEnabled: false,
     suggestionsEnabled: false,
@@ -190,7 +136,6 @@ export function createFakeOnboarding(
   options: {
     onChange?: (world: FakeOnboardingWorld) => void;
     roundTrip?: (apply: () => void) => Promise<void>;
-    checkoutUrl?: (tier: PaidPlanTier) => string;
     /** Report the sources as loading this long, like a cold page load. */
     latencyMs?: number;
     /** The viewer's own delay; a host that just resolved sign-in already has it. */
@@ -247,17 +192,6 @@ export function createFakeOnboarding(
 
   const context: OnboardingContext = {
     viewer: viewerState,
-    refreshViewer: async () => {
-      call('refreshViewer');
-      const remaining = world.webhookPollsRemaining;
-      if (remaining !== undefined)
-        update((draft) => {
-          draft.webhookPollsRemaining =
-            remaining > 1 ? remaining - 1 : undefined;
-          if (remaining <= 1 && draft.viewer) draft.viewer.licensed = true;
-        });
-      return viewerState();
-    },
     createOnboardingRecord: () => () => loadable('record', () => world.record),
     createEmailAccounts: () => ({
       accounts: () => loadable('emailAccounts', () => world.emailAccounts),
@@ -375,31 +309,6 @@ export function createFakeOnboarding(
     copyReferralLink: async () => {
       call('copyReferralLink');
       fail('referralLink');
-    },
-    createInviteOffer: () => () => ({ t: 'ready', value: world.inviteOffer }),
-    createTrialEligibility: () => ({
-      eligibility: () =>
-        loadable('trialEligibility', () => world.trialEligible),
-      existingSubscription: () => world.existingSubscription,
-      managing: () => false,
-      manage: async () => {
-        call('manageSubscription');
-      },
-      retry: () => call('retryTrialEligibility'),
-    }),
-    createPlanCatalog: () => ({
-      catalog: () => loadable('planCatalog', () => world.planCatalog),
-      retry: () => call('retryPlanCatalog'),
-    }),
-    startCheckout: async (tier, terms) => {
-      call(`startCheckout:${tier}:${terms}`);
-      fail('checkout');
-      update((draft) => {
-        draft.webhookPollsRemaining = draft.webhookDelayPolls;
-      });
-      return (
-        options.checkoutUrl?.(tier) ?? `https://checkout.stripe.test/${tier}`
-      );
     },
     completeOnboarding: async ({ skipped }) => {
       call(skipped ? 'completeOnboarding:skipped' : 'completeOnboarding');
