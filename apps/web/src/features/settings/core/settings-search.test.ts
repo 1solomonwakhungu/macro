@@ -1,4 +1,8 @@
-import { SETTINGS_TAB_GROUPS } from '@core/constant/settingsTabsConfig';
+import {
+  SETTINGS_TAB_GROUPS,
+  settingsSlugToTab,
+  settingsTabToSlug,
+} from '@core/constant/settingsTabsConfig';
 import { describe, expect, it } from 'vitest';
 import { searchSettings } from './settings-search';
 
@@ -68,6 +72,21 @@ describe('individual settings search', () => {
     expect(search('cursor').some((item) => item.tab === 'API Keys')).toBe(
       false
     );
+  });
+  it('finds Settings -> Providers by provider, harness, and ACP keywords and maps both runtimes and providers slugs', () => {
+    for (const query of [
+      'providers',
+      'antigravity',
+      'agy',
+      'opencode',
+      'acp',
+      'custom url',
+    ]) {
+      expect(search(query).some((item) => item.tab === 'Harness')).toBe(true);
+    }
+    expect(settingsTabToSlug('Harness')).toBe('runtimes');
+    expect(settingsSlugToTab('runtimes')).toBe('Harness');
+    expect(settingsSlugToTab('providers')).toBe('Harness');
   });
   it('finds the email row style except on phones', () => {
     const rowStyle = (options?: { emailRowStyle: boolean }) =>

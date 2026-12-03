@@ -9,9 +9,10 @@ import type { ChatSendInput } from '@core/component/AI/component/input/buildRequ
 import { ModelSelector } from '@core/component/AI/component/input/ModelSelector';
 import {
   DEFAULT_MODEL,
-  type Model,
+  isCustomProviderModelId,
   PAID_MODELS,
   SUPPORTED_ATTACHMENT_EXTENSIONS,
+  type WorkspaceModelId,
 } from '@core/component/AI/constant';
 import { useChatInputContext } from '@core/component/AI/context';
 import { createComposerItemDrop } from '@core/component/AI/primitives/create-composer-item-drop';
@@ -31,6 +32,7 @@ import { useTouchOutsideToDismissKeyboard } from '@core/mobile/useTouchOutsideTo
 import { fireAndForget } from '@core/util/fireAndForget';
 import { handleFileFolderDrop } from '@core/util/upload';
 import PaperclipIcon from '@icon/system/regular/paperclip.svg';
+import { useOptionalProvidersQuery } from '@queries/auth/providers';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { createCallback } from '@solid-primitives/rootless';
 import { Button, ComposerSurface, cn, SendButton as UiSendButton } from '@ui';
@@ -38,6 +40,7 @@ import { createEffect, createMemo, createSignal, Show } from 'solid-js';
 import { speedForModel, speedsForModel } from '../../constant/speed';
 import { preferredSpeed, setPreferredSpeed } from '../../signal/speed';
 import { AttachmentList } from './Attachment';
+import { providerInstancesToCatalogOptions } from './modelCatalog';
 import { SpeedSelector } from './SpeedSelector';
 import { useAiDataConsentGate } from './useAiDataConsent';
 
@@ -77,14 +80,30 @@ export function ChatInput(props: ChatInputComponentProps) {
   const model = input.model;
   const generating = input.isGenerating;
 
+  const providersQuery = useOptionalProvidersQuery();
   const modelOptions = PAID_MODELS.map((id) => ({
     id,
     available: true,
   }));
+  const customModelIds = createMemo(() => {
+    if (!providersQuery.isSuccess || providersQuery.isPlaceholderData) {
+      return undefined;
+    }
+    return new Set(
+      providerInstancesToCatalogOptions(providersQuery.data.instances).map(
+        (option) => option.id
+      )
+    );
+  });
 
   // Keep the selected model valid if a stale persisted id is no longer known.
   createEffect(() => {
-    if (modelOptions.some((o) => o.id === model())) return;
+    const current = model();
+    if (modelOptions.some((o) => o.id === current)) return;
+    if (isCustomProviderModelId(current)) {
+      const loadedCustom = customModelIds();
+      if (!loadedCustom || loadedCustom.has(current)) return;
+    }
     input.setModel(DEFAULT_MODEL);
   });
 
@@ -177,7 +196,7 @@ export function ChatInput(props: ChatInputComponentProps) {
     !isEmptyInput();
 
   const sendMessage = createCallback(
-    (opts?: { modelOverride?: Model; metaKey?: boolean }) => {
+    (opts?: { modelOverride?: WorkspaceModelId; metaKey?: boolean }) => {
       if (!canSendMessage()) return;
 
       if (isNativeMobilePlatform() && !hasConsent()) {

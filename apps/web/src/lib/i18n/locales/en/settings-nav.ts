@@ -25,7 +25,7 @@ export default {
   tabDesktopApp: 'Desktop App',
   tabTags: 'Tags',
   tabIntegrations: 'Integrations',
-  tabRuntimes: 'Machines',
+  tabRuntimes: 'Providers',
   tabMcpServer: 'MCP server',
   tabApiKeys: 'API Keys',
   tabAccountManagers: 'Account Managers',

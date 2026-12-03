@@ -33,6 +33,10 @@ export function MobileSettingsProvider(props: ParentProps) {
   );
 }
 
+export function useOptionalMobileSettings() {
+  return useContext(MobileSettingsContext);
+}
+
 export function useMobileSettings() {
   const settings = useContext(MobileSettingsContext);
   if (!settings) {

@@ -1,4 +1,5 @@
 import { UnifiedModelSelector } from '@app/features/agents-view/model-selector';
+import { enrichCatalogOptionsWithProviders } from '@core/component/AI/component/input/modelCatalog';
 import {
   catalogModelLabel,
   modelLabel,
@@ -27,6 +28,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { uploadFile } from '@core/util/upload';
 import { useAgentCapabilitiesQuery } from '@queries/agents/capabilities';
+import { useOptionalProvidersQuery } from '@queries/auth/providers';
 import type { AgentAction } from '@service-agent-harness/generated/schemas';
 import { isNoRuntimeAccessError } from '@service-agent-harness/no-runtime-access';
 import { type Component, createMemo, createSignal, For, Show } from 'solid-js';
@@ -182,12 +184,23 @@ export function AgentComposer(props: {
     shownSessionModels(metadata()?.supportedModels ?? [], session()?.harness)
   );
 
+  const providersQuery = useOptionalProvidersQuery();
+  const configuredProviders = createMemo(() =>
+    providersQuery.isSuccess && !providersQuery.isPlaceholderData
+      ? providersQuery.data.instances
+      : []
+  );
+
   const catalog = createMemo(() =>
-    runtimeModels().map((option) => ({
-      id: option.id,
-      label: modelLabel(option.id, option.name, option.description),
-      group: option.group ?? undefined,
-    }))
+    enrichCatalogOptionsWithProviders(
+      runtimeModels().map((option) => ({
+        id: option.id,
+        label: modelLabel(option.id, option.name, option.description),
+        description: option.description ?? undefined,
+        group: option.group ?? undefined,
+      })),
+      configuredProviders()
+    )
   );
 
   // A turn is open in some form: the send button becomes a stop square and

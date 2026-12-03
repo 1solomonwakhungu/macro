@@ -1,13 +1,13 @@
-import type { Attachment, Model } from '@core/component/AI/types';
+import type { Attachment, WorkspaceModelId } from '@core/component/AI/types';
 import { makePersisted } from '@solid-primitives/storage';
 import { untrack } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
-import { parseModel } from './parse';
+import { parseWorkspaceModel } from './parse';
 
 export type StoredStuff = {
   input: string;
   attachments: Attachment[];
-  model: Model;
+  model: WorkspaceModelId;
 };
 
 // this clears the old method of storing every chat input + attachments forever
@@ -88,7 +88,7 @@ export function getChatInputStoredState(id: string): Partial<StoredStuff> {
   if (!storedStuff) return {};
 
   // Let the composer try the server model before applying its default.
-  const model = untrack(() => parseModel(getChatStoredModel(id)));
+  const model = untrack(() => parseWorkspaceModel(getChatStoredModel(id)));
   setPersistentChatState(id, { ...storedStuff, used_at: Date.now() });
   return {
     ...storedStuff,

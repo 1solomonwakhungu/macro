@@ -1,6 +1,6 @@
 import { buildChatEditor } from '@core/component/AI/component/input/buildChatEditor';
 import { MODEL_PRETTYNAME, MODEL_PROVIDER } from '@core/component/AI/constant';
-import { Model } from '@core/component/AI/types';
+import { Model, type WorkspaceModelId } from '@core/component/AI/types';
 import { MarkdownShell } from '@core/component/LexicalMarkdown/builder/MarkdownShell';
 import LockIcon from '@icon/system/regular/lock-simple.svg?component-solid';
 
@@ -65,7 +65,7 @@ function ChatMarkdownArea() {
 }
 
 function ChatModelSelector() {
-  const [model, setModel] = createSignal<Model>();
+  const [model, setModel] = createSignal<WorkspaceModelId>();
 
   return (
     <Item label={'model selector'}>

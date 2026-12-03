@@ -752,7 +752,7 @@ export default {
     tabDesktopApp: 'Skrivebordsapp',
     tabTags: 'Etiketter',
     tabIntegrations: 'Integrasjoner',
-    tabRuntimes: 'Maskiner',
+    tabRuntimes: 'Leverandører',
     tabMcpServer: 'MCP-server',
     tabApiKeys: 'API-nøkler',
     tabBots: 'Boter',

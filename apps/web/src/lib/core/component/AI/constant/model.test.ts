@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { parseModel } from '../util/parse';
+import {
+  parseModel,
+  parseWorkspaceModel,
+  resolveChatInputModel,
+} from '../util/parse';
 import {
   alternateProviderModel,
   DATABASE_MODEL,
@@ -7,6 +11,8 @@ import {
   databaseModelForPlan,
   defaultModelForPlan,
   FREE_DEFAULT_MODEL,
+  isCustomProviderModelId,
+  isWorkspaceModelId,
   MODEL_PRETTYNAME,
   MODEL_PROVIDER,
   Model,
@@ -85,6 +91,37 @@ describe('parseModel', () => {
     expect(parseModel('')).toBeUndefined();
     expect(parseModel(null)).toBeUndefined();
     expect(parseModel(undefined)).toBeUndefined();
+  });
+
+  it('recognizes custom provider <slug>/<model-id> workspace model ids without treating built-in or retired ids as custom', () => {
+    expect(isCustomProviderModelId('claude-proxy/claude-sonnet-4-5')).toBe(
+      true
+    );
+    expect(isCustomProviderModelId('local_ollama/llama3.3:70b')).toBe(true);
+    expect(isWorkspaceModelId('claude-proxy/claude-sonnet-4-5')).toBe(true);
+    expect(isWorkspaceModelId(Model.sonnet55)).toBe(true);
+
+    expect(isCustomProviderModelId(Model.sonnet55)).toBe(false);
+    expect(isCustomProviderModelId('openai/gpt-5.6-mini')).toBe(false);
+    expect(isCustomProviderModelId('openai/gpt-4o')).toBe(false);
+    expect(isCustomProviderModelId('anthropic/claude-sonnet-5')).toBe(false);
+    expect(isCustomProviderModelId('google/unknown')).toBe(false);
+    expect(isCustomProviderModelId('no-slash')).toBe(false);
+    expect(isCustomProviderModelId('UPPER/model')).toBe(false);
+    expect(isCustomProviderModelId('slug/')).toBe(false);
+    expect(isCustomProviderModelId('/model')).toBe(false);
+
+    expect(parseWorkspaceModel('claude-proxy/claude-sonnet-4-6')).toBe(
+      'claude-proxy/claude-sonnet-4-6'
+    );
+    expect(parseWorkspaceModel('openai/gpt-4o')).toBeUndefined();
+    expect(parseWorkspaceModel('anthropic/claude-sonnet-5')).toBeUndefined();
+    expect(
+      resolveChatInputModel('claude-proxy/claude-sonnet-4-6', undefined)
+    ).toBe('claude-proxy/claude-sonnet-4-6');
+    expect(resolveChatInputModel('openai/gpt-4o', undefined)).toBe(
+      DEFAULT_MODEL
+    );
   });
 });
 

@@ -1,4 +1,6 @@
+import { enrichCatalogOptionsWithProviders } from '@core/component/AI/component/input/modelCatalog';
 import { modelLabel } from '@core/component/AI/constant/model-label';
+import { useOptionalProvidersQuery } from '@queries/auth/providers';
 import { createMemo } from 'solid-js';
 import { MACRO_PERSONA_ID, type RosterAgent } from '../core/roster';
 import { UnifiedModelSelector } from '../model-selector';
@@ -14,24 +16,38 @@ export function AgentModelPicker(props: {
   onConnect: (agent: RosterAgent) => void;
   onCreate: () => void;
 }) {
+  const providersQuery = useOptionalProvidersQuery();
+  const configuredProviders = createMemo(() =>
+    providersQuery.isSuccess && !providersQuery.isPlaceholderData
+      ? providersQuery.data.instances
+      : []
+  );
   const selectedCatalog = createComposerModels(() => props.selected);
   const macro = () =>
     props.agents.find((agent) => agent.id === MACRO_PERSONA_ID);
   const macroCatalog = createComposerModels(macro);
   const models = createMemo(() =>
-    selectedCatalog.models().map((option) => ({
-      id: option.id,
-      label: modelLabel(option.id, option.name, option.description),
-      group: option.group ?? undefined,
-    }))
-  );
-  const suggestedModels = createMemo(() =>
-    (macro() ? macroCatalog.models() : selectedCatalog.models()).map(
-      (option) => ({
+    enrichCatalogOptionsWithProviders(
+      selectedCatalog.models().map((option) => ({
         id: option.id,
         label: modelLabel(option.id, option.name, option.description),
+        description: option.description ?? undefined,
         group: option.group ?? undefined,
-      })
+      })),
+      configuredProviders()
+    )
+  );
+  const suggestedModels = createMemo(() =>
+    enrichCatalogOptionsWithProviders(
+      (macro() ? macroCatalog.models() : selectedCatalog.models()).map(
+        (option) => ({
+          id: option.id,
+          label: modelLabel(option.id, option.name, option.description),
+          description: option.description ?? undefined,
+          group: option.group ?? undefined,
+        })
+      ),
+      configuredProviders()
     )
   );
 

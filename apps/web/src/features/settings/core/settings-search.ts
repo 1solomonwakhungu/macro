@@ -124,9 +124,9 @@ const SETTINGS: Setting[] = [
   },
   {
     tab: 'Harness',
-    title: 'Agent machines and credentials',
+    title: 'AI providers, harnesses, and machines',
     keywords:
-      'cursor harness runtime machine computer api key provider pairing daemon',
+      'provider claude antigravity agy codex opencode hermes pi acp registry custom url cursor harness runtime machine computer api key pairing daemon',
   },
   {
     tab: 'Account',

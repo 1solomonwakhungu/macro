@@ -95,6 +95,15 @@ import type { UserNames } from './generated/schemas/userNames';
 import type { UserOrganizationResponse } from './generated/schemas/userOrganizationResponse';
 import type { UserTokensResponse } from './generated/schemas/userTokensResponse';
 import { readTooManyPendingLinks } from './pending-links-refusal';
+import type {
+  AcpRegistryCatalogResponse,
+  CreateProviderInstance,
+  DiscoveredModelsResponse,
+  DiscoverModelsInput,
+  ListProvidersResponse,
+  ProviderInstanceView,
+  UpdateProviderInstance,
+} from './providers-types';
 
 const authHost = SERVER_HOSTS['auth-service'];
 
@@ -243,6 +252,21 @@ const agentApiKeyErrorResponseHandler: ErrorResponseHandler<'AGENT_API_KEY_ERROR
   async function handleAgentApiKeyErrorResponse(response) {
     const { message } = await cursorApiKeyErrorResponseHandler(response);
     return { code: 'AGENT_API_KEY_ERROR', message };
+  };
+
+/** Surfaces actionable `/providers` validation, conflict, and discovery messages. */
+const providerErrorResponseHandler: ErrorResponseHandler<'PROVIDER_ERROR'> =
+  async function handleProviderErrorResponse(response) {
+    const message =
+      (await readErrorMessage(response)) ??
+      `HTTP error! status: ${response.status}`;
+    if (response.status === 404) {
+      return { code: 'NOT_FOUND', message };
+    }
+    if (response.status === 409) {
+      return { code: 'CONFLICT', message };
+    }
+    return { code: 'PROVIDER_ERROR', message };
   };
 
 /**
@@ -1592,6 +1616,81 @@ export const authServiceClient = {
         method: 'DELETE',
       })
     ).map(() => undefined);
+  },
+
+  async listProviders() {
+    return await fetchWithAuth<ListProvidersResponse, 'PROVIDER_ERROR'>(
+      `${authHost}/providers`,
+      {
+        method: 'GET',
+        errorResponseHandler: providerErrorResponseHandler,
+      }
+    );
+  },
+
+  async createProvider(input: CreateProviderInstance) {
+    return await fetchWithAuth<ProviderInstanceView, 'PROVIDER_ERROR'>(
+      `${authHost}/providers`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+        errorResponseHandler: providerErrorResponseHandler,
+      }
+    );
+  },
+
+  async updateProvider(id: string, input: UpdateProviderInstance) {
+    return await fetchWithAuth<ProviderInstanceView, 'PROVIDER_ERROR'>(
+      `${authHost}/providers/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+        errorResponseHandler: providerErrorResponseHandler,
+      }
+    );
+  },
+
+  async deleteProvider(id: string) {
+    return (
+      await fetchWithAuth<{}, 'PROVIDER_ERROR'>(
+        `${authHost}/providers/${encodeURIComponent(id)}`,
+        {
+          method: 'DELETE',
+          errorResponseHandler: providerErrorResponseHandler,
+        }
+      )
+    ).map(() => undefined);
+  },
+
+  async discoverProviderModels(id: string) {
+    return await fetchWithAuth<DiscoveredModelsResponse, 'PROVIDER_ERROR'>(
+      `${authHost}/providers/${encodeURIComponent(id)}/discover-models`,
+      {
+        method: 'POST',
+        errorResponseHandler: providerErrorResponseHandler,
+      }
+    );
+  },
+
+  async discoverUnsavedProviderModels(input: DiscoverModelsInput) {
+    return await fetchWithAuth<DiscoveredModelsResponse, 'PROVIDER_ERROR'>(
+      `${authHost}/providers/discover-models`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+        errorResponseHandler: providerErrorResponseHandler,
+      }
+    );
+  },
+
+  async listAcpRegistry() {
+    return await fetchWithAuth<AcpRegistryCatalogResponse, 'PROVIDER_ERROR'>(
+      `${authHost}/providers/acp-registry`,
+      {
+        method: 'GET',
+        errorResponseHandler: providerErrorResponseHandler,
+      }
+    );
   },
 };
 

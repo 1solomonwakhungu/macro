@@ -10,8 +10,10 @@ vi.mock('@core/codex/flag', () => ({
 
 import { ThrownResultError } from '@core/util/result';
 import { useAgentModelsQuery } from '@queries/agents/models';
+import { authKeys } from '@queries/auth/keys';
 import { invalidateHarnesses } from '@queries/harnesses/harnesses';
 import type { LoadAgentModelsResponse } from '@service-agent-harness/generated/schemas';
+import { authServiceClient } from '@service-auth/client';
 import {
   fireEvent,
   render,
@@ -24,8 +26,17 @@ import {
   QueryClientProvider,
   useQuery,
 } from '@tanstack/solid-query';
+import { ok } from 'neverthrow';
 import { Suspense } from 'solid-js';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { computerSetupRequest } from './computers/primitives/setup-request';
 import { Harness } from './Harness';
 import {
@@ -231,6 +242,30 @@ const REGISTERED_HARNESS = {
   last_connected_at: '2026-08-27T12:34:00Z',
 };
 
+function seedProvidersQueryClient(client: QueryClient) {
+  client.setQueryData(authKeys.providers.queryKey, {
+    builtInHarnesses: [],
+    instances: [],
+  });
+  client.setQueryData(authKeys.acpRegistry.queryKey, {
+    version: '',
+    agents: [],
+  });
+  return client;
+}
+
+let testQueryClient: QueryClient;
+
+function renderHarness(
+  props: { onBack?: () => void; backLabel?: string } = {}
+) {
+  return render(() => (
+    <QueryClientProvider client={testQueryClient}>
+      <Harness {...props} />
+    </QueryClientProvider>
+  ));
+}
+
 beforeAll(() => {
   vi.stubGlobal('scrollTo', vi.fn());
   Element.prototype.scrollTo = vi.fn();
@@ -240,6 +275,19 @@ beforeEach(() => {
   teamComputers.enabled = true;
   codexAccess.enabled = true;
   vi.clearAllMocks();
+  testQueryClient = seedProvidersQueryClient(
+    new QueryClient({
+      defaultOptions: {
+        queries: { retry: false, staleTime: Number.POSITIVE_INFINITY },
+      },
+    })
+  );
+  vi.spyOn(authServiceClient, 'listProviders').mockResolvedValue(
+    ok({ builtInHarnesses: [], instances: [] })
+  );
+  vi.spyOn(authServiceClient, 'listAcpRegistry').mockResolvedValue(
+    ok({ version: '', agents: [] })
+  );
   mocks.status.data = {
     registered: false,
     defaultModelId: null,
@@ -265,12 +313,16 @@ beforeEach(() => {
   harnessMocks.searchParams.computerSetup = undefined;
 });
 
+afterEach(() => {
+  testQueryClient.clear();
+});
+
 describe('Harness', () => {
   it.each([false, true])(
     'shows Codex settings only within its rollout (access %s)',
     (enabled) => {
       codexAccess.enabled = enabled;
-      render(() => <Harness />);
+      renderHarness();
       expect(Boolean(screen.queryByTestId('codex-harness'))).toBe(enabled);
     }
   );
@@ -287,9 +339,13 @@ describe('Harness', () => {
           rejectModels = reject;
         }
       );
-      const client = new QueryClient({
-        defaultOptions: { queries: { retry: false } },
-      });
+      const client = seedProvidersQueryClient(
+        new QueryClient({
+          defaultOptions: {
+            queries: { retry: false, staleTime: Number.POSITIVE_INFINITY },
+          },
+        })
+      );
       vi.mocked(useAgentModelsQuery).mockImplementationOnce(() =>
         useQuery(() => ({
           queryKey: ['pending-cursor-models'],
@@ -342,7 +398,7 @@ describe('Harness', () => {
   );
 
   it('lists Macro Agent and Cursor in the harness list', () => {
-    render(() => <Harness />);
+    renderHarness();
 
     expect(screen.getByRole('heading', { name: 'Macro Agent' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Cursor' })).toBeTruthy();
@@ -352,7 +408,7 @@ describe('Harness', () => {
   });
 
   it('validates and saves a Cursor API key', async () => {
-    render(() => <Harness />);
+    renderHarness();
 
     const apiKeyInput = screen.getByLabelText('API key');
     const saveButton = screen.getByRole('button', { name: 'Save' });
@@ -379,7 +435,7 @@ describe('Harness', () => {
   });
 
   it('still accepts a Cursor API key minted with the older crsr_ prefix', async () => {
-    render(() => <Harness />);
+    renderHarness();
 
     fireEvent.input(screen.getByLabelText('API key'), {
       target: { value: 'crsr_example' },
@@ -403,7 +459,7 @@ describe('Harness', () => {
       name: 'Another Model',
     });
 
-    render(() => <Harness />);
+    renderHarness();
 
     expect(screen.getByText('Connected')).toBeTruthy();
     expect(screen.queryByLabelText('API key')).toBeNull();
@@ -428,14 +484,14 @@ describe('Harness', () => {
   it('does not flash the API key form while connection status loads', () => {
     mocks.status.isPlaceholderData = true;
 
-    render(() => <Harness />);
+    renderHarness();
 
     expect(screen.getByText('Loading…')).toBeTruthy();
     expect(screen.queryByLabelText('API key')).toBeNull();
   });
 
   it('hides the empty paired runtimes section', () => {
-    render(() => <Harness />);
+    renderHarness();
 
     expect(screen.queryByText('No paired machines yet')).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Your machines' })).toBeNull();
@@ -445,18 +501,18 @@ describe('Harness', () => {
   });
 
   it('opens pairing from New runtime and returns to the runtimes list', () => {
-    render(() => <Harness />);
+    renderHarness();
 
     fireEvent.click(screen.getByRole('button', { name: 'New machine' }));
     expect(screen.getByRole('region', { name: 'New machine' })).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByRole('heading', { name: 'Machines' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Providers' })).toBeTruthy();
   });
 
   it('goes back to Agents from the runtimes page', () => {
     const onBack = vi.fn();
-    render(() => <Harness onBack={onBack} />);
+    renderHarness({ onBack });
 
     fireEvent.click(screen.getByRole('button', { name: 'Agents' }));
     expect(onBack).toHaveBeenCalledOnce();
@@ -465,7 +521,7 @@ describe('Harness', () => {
   it('renders a runtime row with its access, requests and last connection', () => {
     harnessMocks.query.data = [REGISTERED_HARNESS];
 
-    render(() => <Harness />);
+    renderHarness();
 
     expect(screen.getByRole('heading', { name: 'Your machines' })).toBeTruthy();
     expect(screen.getByText('Dev box')).toBeTruthy();
@@ -490,7 +546,7 @@ describe('Harness', () => {
     };
     harnessMocks.query.data = [offline, REGISTERED_HARNESS];
 
-    render(() => <Harness />);
+    renderHarness();
 
     expect(screen.getByRole('img', { name: 'Offline' })).toBeTruthy();
     const old = screen.getByText('Old laptop').closest('[data-runtime-row]');
@@ -510,7 +566,7 @@ describe('Harness', () => {
       },
     ];
 
-    render(() => <Harness />);
+    renderHarness();
 
     const row = document.querySelector('[data-runtime-row="Dev box"]');
     expect(row).not.toBeNull();
@@ -528,7 +584,7 @@ describe('Harness', () => {
       },
     ];
 
-    render(() => <Harness />);
+    renderHarness();
 
     expect(screen.queryByText('Dev box')).toBeNull();
   });
@@ -536,7 +592,7 @@ describe('Harness', () => {
   it('gives the owner Share, Options, Rename and Remove', async () => {
     harnessMocks.query.data = [REGISTERED_HARNESS];
 
-    render(() => <Harness />);
+    renderHarness();
 
     fireEvent.click(
       screen.getByRole('button', { name: 'Share, 2 access requests' })
@@ -556,7 +612,7 @@ describe('Harness', () => {
     ];
     requestRuntimeShare(REGISTERED_HARNESS.id, true);
 
-    render(() => <Harness />);
+    renderHarness();
 
     expect(
       await screen.findByRole('dialog', { name: 'Share Dev box' })
@@ -573,7 +629,7 @@ describe('Harness', () => {
     harnessMocks.query.data = [REGISTERED_HARNESS];
     requestRuntimeShare(REGISTERED_HARNESS.id, false);
 
-    render(() => <Harness />);
+    renderHarness();
 
     const row = screen.getByText('Dev box').closest('[data-runtime-row]');
     await waitFor(() => expect(row?.classList.contains('ring-2')).toBe(true));
@@ -583,7 +639,7 @@ describe('Harness', () => {
   it('confirms before removing a harness', async () => {
     harnessMocks.query.data = [REGISTERED_HARNESS];
 
-    render(() => <Harness />);
+    renderHarness();
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
 
     const dialog = screen.getByRole('dialog');
@@ -613,7 +669,7 @@ describe('Harness', () => {
       () => new Promise((resolve) => (finish = resolve))
     );
 
-    render(() => <Harness />);
+    renderHarness();
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     const confirm = within(screen.getByRole('dialog')).getByRole('button', {
       name: 'Remove machine',
@@ -645,7 +701,7 @@ describe('Harness', () => {
       { ...REGISTERED_HARNESS, access: 'owner', computer_id: 'computer-1' },
     ];
 
-    render(() => <Harness />);
+    renderHarness();
     expect(screen.queryByText('Dev box')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Rename' })).toBeNull();
@@ -657,7 +713,7 @@ describe('Harness', () => {
       { ...REGISTERED_HARNESS, access: 'owner', computer_id: 'computer-1' },
     ];
 
-    render(() => <Harness />);
+    renderHarness();
     expect(screen.getByText('Dev box')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Share/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
@@ -676,7 +732,7 @@ describe('Harness', () => {
         },
       ];
 
-      render(() => <Harness />);
+      renderHarness();
       expect(screen.queryByText('Dev box')).toBeNull();
       expect(screen.queryByRole('button', { name: 'Rename' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
@@ -687,7 +743,7 @@ describe('Harness', () => {
   it('renames a paired runtime', async () => {
     harnessMocks.query.data = [{ ...REGISTERED_HARNESS, access: 'owner' }];
 
-    render(() => <Harness />);
+    renderHarness();
     fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
     const dialog = screen.getByRole('dialog');
     const input = within(dialog).getByLabelText('Name');
@@ -706,7 +762,7 @@ describe('Harness', () => {
   it('opens the pairing dialog prefilled from the pair search param', async () => {
     harnessMocks.searchParams.pair = 'KX7M-4QHD';
 
-    render(() => <Harness />);
+    renderHarness();
 
     const dialog = screen.getByRole('region', { name: 'New machine' });
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -720,7 +776,7 @@ describe('Harness', () => {
   it('hands a computer setup link to Settings → Machines and clears it', () => {
     harnessMocks.searchParams.computerSetup = 'computer-1';
 
-    render(() => <Harness />);
+    renderHarness();
 
     expect(computerSetupRequest()).toMatchObject({ computerId: 'computer-1' });
     expect(harnessMocks.setSearchParams).toHaveBeenCalledWith(
@@ -730,7 +786,7 @@ describe('Harness', () => {
   });
   it('uses the supplied return destination for the back button', () => {
     const onBack = vi.fn();
-    render(() => <Harness onBack={onBack} backLabel="Integrations" />);
+    renderHarness({ onBack, backLabel: 'Integrations' });
     fireEvent.click(screen.getByRole('button', { name: 'Integrations' }));
     expect(onBack).toHaveBeenCalledOnce();
   });

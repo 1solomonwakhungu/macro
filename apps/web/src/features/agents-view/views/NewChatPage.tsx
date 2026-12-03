@@ -7,6 +7,7 @@ import {
   uploadInputAttachments,
 } from '@channel/Input';
 import { FloatRegionOrInline } from '@components/app/mobile/float-regions/FloatRegion';
+import { enrichCatalogOptionsWithProviders } from '@core/component/AI/component/input/modelCatalog';
 import {
   catalogModelLabel,
   modelLabel,
@@ -29,6 +30,7 @@ import CodeIcon from '@icon/system/regular/code.svg';
 import AutoIcon from '@icon/system/regular/sparkle.svg';
 import { useAgentCapabilitiesQuery } from '@queries/agents/capabilities';
 import { chooseAgentMode } from '@queries/agents/mode-choice';
+import { useOptionalProvidersQuery } from '@queries/auth/providers';
 import type { PromptAttachment } from '@service-agent-harness/generated/schemas';
 import { Tabs } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
@@ -609,22 +611,37 @@ export function NewChatPage(props: {
     event.preventDefault();
     focusInput?.();
   };
+  const providersQuery = useOptionalProvidersQuery();
+  const configuredProviders = createMemo(() =>
+    providersQuery.isSuccess && !providersQuery.isPlaceholderData
+      ? providersQuery.data.instances
+      : []
+  );
+
   // Keep catalog identities stable when capability discovery updates the menu.
   // Recreating option objects remounts their discovery observers and restarts requests.
   const catalogModels = createMemo(() =>
-    selectedCatalog.models().map((option) => ({
-      id: option.id,
-      label: modelLabel(option.id, option.name, option.description),
-      group: option.group ?? undefined,
-    }))
-  );
-  const suggestedModels = createMemo(() =>
-    (macro() ? macroCatalog.models() : selectedCatalog.models()).map(
-      (option) => ({
+    enrichCatalogOptionsWithProviders(
+      selectedCatalog.models().map((option) => ({
         id: option.id,
         label: modelLabel(option.id, option.name, option.description),
+        description: option.description ?? undefined,
         group: option.group ?? undefined,
-      })
+      })),
+      configuredProviders()
+    )
+  );
+  const suggestedModels = createMemo(() =>
+    enrichCatalogOptionsWithProviders(
+      (macro() ? macroCatalog.models() : selectedCatalog.models()).map(
+        (option) => ({
+          id: option.id,
+          label: modelLabel(option.id, option.name, option.description),
+          description: option.description ?? undefined,
+          group: option.group ?? undefined,
+        })
+      ),
+      configuredProviders()
     )
   );
   const agentSelector = () => (

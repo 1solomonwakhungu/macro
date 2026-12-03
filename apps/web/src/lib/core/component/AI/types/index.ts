@@ -1,4 +1,8 @@
-export type { TModel } from '@core/component/AI/constant/model';
+export type {
+  CustomProviderModelId,
+  TModel,
+  WorkspaceModelId,
+} from '@core/component/AI/constant/model';
 export { Model } from '@core/component/AI/constant/model';
 export type {
   AssistantMessagePart,

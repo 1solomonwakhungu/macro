@@ -725,7 +725,7 @@ export default {
     tabDesktopApp: 'デスクトップアプリ',
     tabTags: 'タグ',
     tabIntegrations: '連携',
-    tabRuntimes: 'マシン',
+    tabRuntimes: 'プロバイダー',
     tabMcpServer: 'MCPサーバー',
     tabApiKeys: 'APIキー',
     tabBots: 'ボット',

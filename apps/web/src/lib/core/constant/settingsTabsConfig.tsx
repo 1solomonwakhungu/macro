@@ -282,6 +282,17 @@ export const SETTINGS_TAB_GROUPS: SettingsTabGroup[] = [
         tab: 'Harness',
         icon: HardDrivesIcon,
         keywords: [
+          'provider',
+          'providers',
+          'claude',
+          'antigravity',
+          'agy',
+          'codex',
+          'opencode',
+          'hermes',
+          'pi',
+          'acp',
+          'custom url',
           'cursor',
           'harness',
           'runtime',
@@ -363,7 +374,9 @@ const SETTINGS_SLUG_TO_TAB = new Map<string, SettingsTab>(
   )
 );
 
-// Preserve daemon pairing links and bookmarks from before the rename.
+// Preserve daemon pairing links and bookmarks from before the rename, and
+// accept `/settings/providers` alongside the primary `runtimes` slug.
+SETTINGS_SLUG_TO_TAB.set('providers', 'Harness');
 SETTINGS_SLUG_TO_TAB.set('harness', 'Harness');
 SETTINGS_SLUG_TO_TAB.set('connections', 'Connected');
 SETTINGS_SLUG_TO_TAB.set('agent-connections', 'Connected');

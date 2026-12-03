@@ -55,6 +55,7 @@ vi.mock('@core/auth/license', () => ({ useHasPaidAccess: () => () => false }));
 vi.mock('@core/component/AI/constant', () => ({
   SUPPORTED_ATTACHMENT_EXTENSIONS: ['pdf', 'png'],
   PAID_MODELS: ['test'],
+  isCustomProviderModelId: () => false,
   modelsForPlan: () => ['test'],
   defaultModelForPlan: () => 'test',
 }));

@@ -705,7 +705,7 @@ export default {
     tabDesktopApp: '桌面应用',
     tabTags: '标签',
     tabIntegrations: '集成',
-    tabRuntimes: '机器',
+    tabRuntimes: '提供商',
     tabMcpServer: 'MCP 服务器',
     tabApiKeys: 'API 密钥',
     tabBots: '机器人',

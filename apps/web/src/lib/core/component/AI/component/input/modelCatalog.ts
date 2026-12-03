@@ -1,9 +1,19 @@
+import { modelLabel } from '@core/component/AI/constant/model-label';
+import type { ProviderInstanceView } from '@service-auth/providers-types';
 import { modelProvider } from '../ProviderIcon';
 
 export type CatalogModelOption = {
   id: string;
   label: string;
   description?: string;
+  /**
+   * Explicit provider instance heading (e.g. "Claude Proxy", "OpenRouter",
+   * "Local Ollama"). Takes precedence over inferred model authors so custom
+   * providers render in their own dedicated section.
+   */
+  providerLabel?: string;
+  /** Extra search terms (provider slug, harness name, protocol, raw model ID). */
+  searchTerms?: readonly string[];
   /**
    * The heading the harness listed this model under (an ACP select group
    * name), also available as a search term.
@@ -84,8 +94,219 @@ const PROVIDER_PATTERNS: [RegExp, string][] = [
   [/^cursor\b/, 'Cursor'],
 ];
 
-/** Model authors, independent of the gateway serving a routed model. */
+const BUILT_IN_MODEL_GATEWAYS = new Set([
+  'anthropic',
+  'openai',
+  'google',
+  'fireworks',
+  'cerebras',
+  'cursor',
+]);
+
+const GENERIC_GROUP_LABELS = new Set([
+  'macro',
+  'auto',
+  'automatic',
+  'default',
+  'legacy',
+  'other models',
+  'cursor',
+  'claude',
+  'gpt',
+  'gemini',
+  'glm',
+  'qwen',
+  'kimi',
+  'deepseek',
+  'llama',
+  'mistral',
+  'minimax',
+  'grok',
+  'muse',
+  'nvidia',
+  'nemotron',
+]);
+
+/**
+ * Explicit provider heading for a user-configured custom provider model:
+ * either `option.providerLabel`, or a non-generic ACP `group` attached to a
+ * `<slug>/<model-id>` option advertised by `agent_harness_service`.
+ */
+export function customProviderGroupLabel(
+  option: CatalogModelOption
+): string | undefined {
+  const explicit = option.providerLabel?.trim();
+  if (explicit) return explicit;
+
+  const group = option.group?.trim();
+  if (!group || GENERIC_GROUP_LABELS.has(group.toLowerCase())) {
+    return undefined;
+  }
+  const slash = option.id.indexOf('/');
+  if (slash <= 0 || slash === option.id.length - 1) return undefined;
+  const prefix = option.id.slice(0, slash).toLowerCase();
+  if (BUILT_IN_MODEL_GATEWAYS.has(prefix)) return undefined;
+  return group;
+}
+
+/** Whether `option` belongs to a user-configured custom provider instance. */
+export function isCustomProviderOption(option: CatalogModelOption): boolean {
+  return customProviderGroupLabel(option) !== undefined;
+}
+
+function harnessSearchTerms(harness: ProviderInstanceView['harness']): {
+  label: string;
+  terms: string[];
+} {
+  switch (harness.kind) {
+    case 'claude-code':
+      return { label: 'Claude Code', terms: ['claude-code', 'claude code'] };
+    case 'antigravity':
+      return {
+        label: 'Antigravity CLI',
+        terms: ['antigravity', 'antigravity cli', 'agy'],
+      };
+    case 'codex':
+      return { label: 'Codex', terms: ['codex'] };
+    case 'opencode':
+      return { label: 'OpenCode', terms: ['opencode', 'open-code'] };
+    case 'hermes':
+      return { label: 'Hermes', terms: ['hermes'] };
+    case 'pi':
+      return { label: 'Pi', terms: ['pi'] };
+    case 'acp-registry':
+      return {
+        label: `ACP: ${harness.agent_id}`,
+        terms: ['acp', 'acp-registry', harness.agent_id],
+      };
+    case 'custom-acp':
+      return {
+        label: `ACP: ${harness.command}`,
+        terms: ['acp', 'custom-acp', harness.command],
+      };
+  }
+}
+
+/**
+ * Convert enabled user provider instances into grouped `CatalogModelOption`
+ * entries (`<slug>/<model-id>`), deduplicating by qualified ID.
+ */
+export function providerInstancesToCatalogOptions(
+  instances: readonly ProviderInstanceView[]
+): CatalogModelOption[] {
+  const seen = new Set<string>();
+  const options: CatalogModelOption[] = [];
+
+  for (const instance of instances) {
+    if (!instance.enabled) continue;
+    const slug = instance.slug.trim();
+    if (!slug) continue;
+
+    const configured = [...instance.customModels];
+    const defaultId = instance.defaultModelId?.trim();
+    if (
+      defaultId &&
+      !configured.some((model) => model.id.trim() === defaultId)
+    ) {
+      configured.unshift({ id: defaultId });
+    }
+
+    const harness = harnessSearchTerms(instance.harness);
+    for (const model of configured) {
+      const rawId = model.id.trim();
+      if (!rawId) continue;
+      const qualifiedId = rawId.startsWith(`${slug}/`)
+        ? rawId
+        : `${slug}/${rawId}`;
+      if (seen.has(qualifiedId)) continue;
+      seen.add(qualifiedId);
+
+      const label = model.label?.trim() || modelLabel(rawId);
+      options.push({
+        id: qualifiedId,
+        label,
+        providerLabel: instance.displayName,
+        group: instance.displayName,
+        description: `${instance.displayName} · ${harness.label}`,
+        searchTerms: [
+          slug,
+          instance.displayName,
+          harness.label,
+          ...harness.terms,
+          instance.apiProtocol,
+          rawId,
+        ],
+      });
+    }
+  }
+
+  return options;
+}
+
+/** Merge two model lists, keeping the first occurrence of each model ID. */
+export function mergeCatalogModelOptions(
+  primary: readonly CatalogModelOption[],
+  extra: readonly CatalogModelOption[]
+): CatalogModelOption[] {
+  if (extra.length === 0) return [...primary];
+  const seen = new Set(primary.map((option) => option.id));
+  const merged = [...primary];
+  for (const option of extra) {
+    if (seen.has(option.id)) continue;
+    seen.add(option.id);
+    merged.push(option);
+  }
+  return merged;
+}
+
+/**
+ * Enrich `<slug>/<model-id>` options advertised by `agent_harness_service` with
+ * matching provider metadata (explicit `providerLabel` + harness search terms)
+ * so searching by provider name, harness, or model ID always matches.
+ */
+export function enrichCatalogOptionsWithProviders(
+  options: readonly CatalogModelOption[],
+  instances: readonly ProviderInstanceView[]
+): CatalogModelOption[] {
+  if (instances.length === 0) return [...options];
+  const bySlug = new Map<string, ProviderInstanceView>();
+  for (const instance of instances) {
+    if (instance.enabled) bySlug.set(instance.slug.toLowerCase(), instance);
+  }
+  if (bySlug.size === 0) return [...options];
+
+  return options.map((option) => {
+    const slash = option.id.indexOf('/');
+    if (slash <= 0) return option;
+    const slug = option.id.slice(0, slash).toLowerCase();
+    const instance = bySlug.get(slug);
+    if (!instance) return option;
+    const harness = harnessSearchTerms(instance.harness);
+    const rawId = option.id.slice(slash + 1);
+    return {
+      ...option,
+      providerLabel: option.providerLabel ?? instance.displayName,
+      group: option.group ?? instance.displayName,
+      description:
+        option.description ?? `${instance.displayName} · ${harness.label}`,
+      searchTerms: [
+        ...(option.searchTerms ?? []),
+        instance.slug,
+        instance.displayName,
+        harness.label,
+        ...harness.terms,
+        instance.apiProtocol,
+        rawId,
+      ],
+    };
+  });
+}
+
+/** Model authors or explicit user provider instance headings. */
 export function modelProviderLabel(option: CatalogModelOption): string {
+  const customGroup = customProviderGroupLabel(option);
+  if (customGroup) return customGroup;
+
   const id = option.id.toLowerCase().replace(/^[\w.-]+\//, '');
   const name = option.label.toLowerCase();
   const group = option.group?.toLowerCase() ?? '';
@@ -129,9 +350,14 @@ export function buildModelCatalog(
     /^(?:gpt[ -]\d+(?:\.\d+)?[ -])?astra(?:$|[ -])/i,
     /^gemini\b/i,
   ];
+  const builtInOptions = options.filter(
+    (option) => !isCustomProviderOption(option)
+  );
   const frontier: CatalogModelOption[] = [];
   for (const pattern of frontierPatterns) {
-    const candidates = options.filter((option) => pattern.test(option.label));
+    const candidates = builtInOptions.filter((option) =>
+      pattern.test(option.label)
+    );
     const base = candidates.find(
       (option) => !/\b(high|medium|low|fast|thinking|max)\b/i.test(option.label)
     );
@@ -166,9 +392,8 @@ export function buildModelCatalog(
 }
 
 /**
- * Whether a search query hits this model by name, by its heading, or by its
- * id — a name displayed as "Sonnet 5.5" should still be findable by typing the
- * vendor out of its `anthropic/claude-sonnet-5-5` slug.
+ * Whether a search query hits this model by name, heading, id, provider label,
+ * description, or extra search terms (such as harness name or provider slug).
  */
 export function matchesModelQuery(option: CatalogModelOption, query: string) {
   const family = option.group ?? inferModelFamily(option.label);
@@ -176,6 +401,9 @@ export function matchesModelQuery(option: CatalogModelOption, query: string) {
     option.label.toLowerCase().includes(query) ||
     family.toLowerCase().includes(query) ||
     option.id.toLowerCase().includes(query) ||
-    modelProviderLabel(option).toLowerCase().includes(query)
+    modelProviderLabel(option).toLowerCase().includes(query) ||
+    (option.description?.toLowerCase().includes(query) ?? false) ||
+    (option.searchTerms?.some((term) => term.toLowerCase().includes(query)) ??
+      false)
   );
 }

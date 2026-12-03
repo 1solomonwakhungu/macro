@@ -25,6 +25,7 @@ import {
 import {
   buildModelCatalog,
   type CatalogModelOption,
+  isCustomProviderOption,
   matchesModelQuery,
   modelProviderLabel,
 } from './modelCatalog';
@@ -41,6 +42,8 @@ type ModelCatalogPickerProps = {
   pending?: boolean;
   triggerLabel?: JSX.Element;
   children?: JSX.Element;
+  /** Optional action row rendered at the bottom of the menu/sheet. */
+  footer?: (close: () => void) => JSX.Element;
   emptyMessage?: string;
   triggerClass?: string;
   triggerSize?: ButtonSize;
@@ -209,6 +212,7 @@ export function ModelCatalogPicker(props: ModelCatalogPickerProps) {
             modelRow={props.modelRow}
             emptyMessage={props.emptyMessage}
             searchPlaceholder={props.searchPlaceholder}
+            footer={props.footer}
             searchRef={(element) => {
               searchRef = element;
             }}
@@ -237,12 +241,23 @@ function ModelCatalogSheet(
   const [trigger, setTrigger] = createSignal<HTMLButtonElement>();
   let searchInput: HTMLInputElement | undefined;
   const catalog = createMemo(() => buildModelCatalog(props.options, true));
+  const customProviderGroups = createMemo(() =>
+    catalog()
+      .providers.map((group) => ({
+        ...group,
+        options: group.options.filter(isCustomProviderOption),
+      }))
+      .filter((group) => group.options.length > 0)
+  );
   const groups = createMemo(() => {
     const queryText = query().trim().toLowerCase();
     const sections =
       showAll() || queryText || catalog().frontier.length === 0
         ? catalog().providers
-        : [{ label: 'Suggested', options: catalog().frontier }];
+        : [
+            { label: 'Suggested', options: catalog().frontier },
+            ...customProviderGroups(),
+          ];
     return sections
       .map((section) => ({
         ...section,
@@ -401,6 +416,13 @@ function ModelCatalogSheet(
                 </MobileDrawer.Item>
               </MobileDrawer.Section>
             </Show>
+            <Show when={props.footer}>
+              {(renderFooter) => (
+                <div class="mt-1 border-t border-edge-muted px-2 pt-2">
+                  {renderFooter()(() => changeOpen(false))}
+                </div>
+              )}
+            </Show>
           </MobileDrawer.ScrollBody>
         </MobileDrawer.Content>
       </MobileDrawer.Portal>
@@ -420,6 +442,7 @@ export function ModelCatalogMenu(
     | 'emptyMessage'
     | 'searchPlaceholder'
     | 'children'
+    | 'footer'
   > & {
     searchRef?: (element: HTMLInputElement) => void;
     /**
@@ -447,6 +470,14 @@ export function ModelCatalogMenu(
     );
   });
   const catalog = createMemo(() => buildModelCatalog(props.options, true));
+  const customProviderGroups = createMemo(() =>
+    catalog()
+      .providers.map((group) => ({
+        ...group,
+        options: group.options.filter(isCustomProviderOption),
+      }))
+      .filter((group) => group.options.length > 0)
+  );
 
   return (
     <>
@@ -505,6 +536,19 @@ export function ModelCatalogMenu(
                 row={Row}
                 onClose={props.onClose}
               />
+              <For each={customProviderGroups()}>
+                {(provider) => (
+                  <ModelList
+                    label={provider.label}
+                    options={provider.options}
+                    value={props.value}
+                    disabled={props.disabled}
+                    onSelect={props.onSelect}
+                    row={Row}
+                    onClose={props.onClose}
+                  />
+                )}
+              </For>
             </Show>
             <Show
               when={
@@ -619,6 +663,13 @@ export function ModelCatalogMenu(
             </div>
           </Show>
         </Dropdown.Group>
+      </Show>
+      <Show when={!props.fullCatalog && props.footer}>
+        {(renderFooter) => (
+          <div class="mt-1 border-t border-edge-muted px-1.5 pt-1 pb-0.5">
+            {renderFooter()(() => props.onClose?.())}
+          </div>
+        )}
       </Show>
     </>
   );
